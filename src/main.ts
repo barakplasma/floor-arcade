@@ -80,6 +80,7 @@ const togglePanel = () => document.body.classList.toggle('clean');
 const toggleFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
 const backToLauncher = () => { if (active) switchTo(null); };
 $('gear').addEventListener('click', togglePanel);
+$('closeBtn').addEventListener('click', togglePanel);
 $('fsBtn').addEventListener('click', toggleFullscreen);
 $('backBtn').addEventListener('click', backToLauncher);
 window.addEventListener('keydown', e => {

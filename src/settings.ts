@@ -2,7 +2,7 @@ export type Calib = { cam: [number, number][]; proj: [number, number][] };
 
 export const DEFAULTS = {
   fishCount: 9, fishSize: 1, reach: 0.45, speed: 1, slapThresh: 9,
-  bgGlow: 0.55, handGlow: true, showDots: false, volume: 0.5, mirror: true, testView: false,
+  bgGlow: 0.55, handGlow: true, showDots: false, volume: 0.5, mirror: true, testView: false, testHud: true,
   calib: null as Calib | null, // cam: 4 normalized camera points, proj: 4 normalized Floor points
   cameraId: '',
   playerCapacity: 2,
@@ -33,7 +33,7 @@ for (const key of ['fishCount', 'fishSize', 'reach', 'speed', 'slapThresh', 'bgG
   const el = $(key) as HTMLInputElement; el.value = String(S[key]);
   el.addEventListener('input', () => { S[key] = parseFloat(el.value); save(); });
 }
-for (const key of ['handGlow', 'showDots', 'mirror', 'testView'] as const) {
+for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud'] as const) {
   const el = $(key) as HTMLInputElement; el.checked = S[key];
   el.addEventListener('change', () => { S[key] = el.checked; save(); });
 }
@@ -41,3 +41,8 @@ for (const key of ['handGlow', 'showDots', 'mirror', 'testView'] as const) {
   const el = $('playerCapacity') as HTMLSelectElement; el.value = String(S.playerCapacity);
   el.addEventListener('change', () => { S.playerCapacity = parseInt(el.value, 10); save(); });
 }
+
+// The Test view off button shows only while Test view is on (it stays reachable when the panel is hidden)
+const syncTestView = () => document.body.classList.toggle('testview', S.testView);
+syncTestView(); $('testView').addEventListener('change', syncTestView);
+$('tvOff').addEventListener('click', () => { S.testView = false; ($('testView') as HTMLInputElement).checked = false; save(); syncTestView(); });

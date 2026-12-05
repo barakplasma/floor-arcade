@@ -1,5 +1,5 @@
 import { S, $, save, video } from './settings';
-import { stats, selfFacing } from './tracking';
+import { stats, selfFacing, FOOT_FAST } from './tracking';
 
 // The Sentry SDK is fetched only when a Rustrak address is set; until then every helper does nothing.
 // Never send pictures: numbers and text only.
@@ -22,8 +22,25 @@ export function summary() {
     handFoundPct: pct(stats.handFramesFound, stats.handFrames),
     detectMedianMs: quantile(0.5), detectP95Ms: quantile(0.95),
     handStrikes: stats.strikes.hand, footStrikes: stats.strikes.foot, // flat: log attributes must be plain values
+    footEnergyMax: +stats.footEnergyMax.toFixed(1), footFastEvents: stats.footFastEvents,
+    bodyRunsPerSec: stats.startedAt ? +(stats.poseFrames / ((performance.now() - stats.startedAt) / 1000)).toFixed(1) : null,
+    handModel: stats.handDelegate, bodyModel: stats.poseDelegate,
   };
 }
+
+// Same numbers as the session report, shown in the panel: works with no Rustrak address.
+const n = (v: number | null, unit = '') => v === null ? '-' : v + unit;
+setInterval(() => {
+  if (document.body.classList.contains('clean') || !stats.startedAt) return;
+  const m = summary();
+  $('stats').textContent = [
+    `Running ${m.minutes} min. Models: hand ${m.handModel}, body ${m.bodyModel}`,
+    `Found: body ${n(m.bodyFoundPct, ' %')}, feet ${n(m.footFoundPct, ' %')}, hands ${n(m.handFoundPct, ' %')}`,
+    `Detect: median ${n(m.detectMedianMs === null ? null : Math.round(m.detectMedianMs), ' ms')}, 95th ${n(m.detectP95Ms === null ? null : Math.round(m.detectP95Ms), ' ms')}, body ${n(m.bodyRunsPerSec, '/s')}`,
+    `Strikes: hand ${m.handStrikes}, foot ${m.footStrikes}`,
+    `Fastest foot ${m.footEnergyMax} (a Strike needs ${FOOT_FAST}), fast foot moves ${m.footFastEvents}`,
+  ].join('\n');
+}, 1000);
 
 export function cameraStarted() { cameraRan = true; sentThisStart = false; }
 
