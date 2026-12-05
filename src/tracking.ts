@@ -164,8 +164,9 @@ async function loadLandmarker() {
     baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
     runningMode: 'VIDEO' as const, numPoses: S.playerCapacity,
   });
+  // Feet are optional: if the body tracker cannot load, hands still work
   try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); }
-  catch { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); }
+  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); } catch (e) { console.warn('Body tracker unavailable', e); } }
 }
 $('playerCapacity').addEventListener('change', () => {
   landmarker?.setOptions({ numHands: 2 * S.playerCapacity });
@@ -206,11 +207,11 @@ $('startBtn').addEventListener('click', startCamera);
 $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
 
 export function detect(now: number) {
-  if (!landmarker || !poseLandmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
   // one model per video frame: hand, pose, hand, pose
   try {
-    if (runPose) onPoses(poseLandmarker.detectForVideo(video, now), now);
+    if (runPose && poseLandmarker) onPoses(poseLandmarker.detectForVideo(video, now), now);
     else onHands(landmarker.detectForVideo(video, now), now);
   } catch (e) { console.warn(e); }
   runPose = !runPose;
