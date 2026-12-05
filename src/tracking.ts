@@ -37,7 +37,7 @@ export function contactsNow(now: number): Contact[] {
     const c: Contact = { id: t.id, kind: t.kind, x: t.x, y: t.y, r: t.r, strike: t.strike };
     t.strike = false; return c;
   });
-  if (mouseHand && now - mouseHand.seen < 1500) {
+  if (mouseHand) { // stays until the pointer leaves, so a still mouse can Dwell
     list.push({ id: mouseHand.id, kind: 'mouse', x: mouseHand.x, y: mouseHand.y, r: mouseHand.r, strike: mouseHand.strike });
     mouseHand.strike = false;
   }
@@ -146,6 +146,8 @@ stage.addEventListener('pointerdown', e => {
   mouseHand.x = e.clientX; mouseHand.y = e.clientY; mouseHand.seen = now; mouseHand.strike = true;
 });
 stage.addEventListener('pointerleave', () => { mouseHand = null; });
+// a lifted finger never fires pointerleave
+stage.addEventListener('pointerup', e => { if (e.pointerType === 'touch') mouseHand = null; });
 
 // ---------- Camera + MediaPipe ----------
 let landmarker: HandLandmarker | null = null, poseLandmarker: PoseLandmarker | null = null, lastVideoTime = -1, runPose = false;

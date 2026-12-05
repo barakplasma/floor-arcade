@@ -31,7 +31,7 @@ describe('Dwell', () => {
   });
   it('mustArrive triggers after leave then return', () => {
     const d = new Dwell(3, true);
-    run(d, 1, true); run(d, 0.1, false);
+    run(d, 1, true); run(d, 1.25, false);
     expect(run(d, 3.5, true)).toBe(1);
   });
   it('does not trigger again while staying inside', () => {
@@ -41,8 +41,13 @@ describe('Dwell', () => {
   });
   it('mustArrive is disarmed again after triggering', () => {
     const d = new Dwell(1, true);
-    run(d, 0.1, false);
+    run(d, 1.25, false);
     expect(run(d, 1, true)).toBe(1);
     expect(run(d, 5, true)).toBe(0);
+  });
+  it('mustArrive ignores a brief tracking dropout', () => {
+    const d = new Dwell(3, true);
+    run(d, 1, true); run(d, 0.25, false);
+    expect(run(d, 10, true)).toBe(0);
   });
 });
