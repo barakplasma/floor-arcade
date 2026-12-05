@@ -1,8 +1,9 @@
 import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { $, S, save, setStatus, view, stage, preview, pctx, video } from './settings';
 import { audio } from './audio';
-import { associate } from './pure';
+import { associate, coverFit } from './pure';
 import { floorDetections } from './floor-rule';
+import { log, tag, failure, timed, summary, cameraStarted } from './report';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
 export type Contact = {
@@ -14,6 +15,20 @@ export type Contact = {
 };
 
 export { associate };
+
+export const stats = {
+  startedAt: 0,
+  handFrames: 0, handFramesFound: 0,   // hand model runs, and runs that found at least one hand
+  poseFrames: 0, poseFramesFound: 0,   // same for the body model
+  footFrames: 0,                       // body model runs that yielded at least one foot Contact
+  strikes: { hand: 0, foot: 0 },
+  detectMs: [] as number[],            // last 300 detectForVideo durations
+  handDelegate: 'none', poseDelegate: 'none',
+};
+
+let facing: string | undefined;
+// Laptop webcams report no facing mode, so then the Mirror setting decides.
+export const selfFacing = () => facing === 'user' || (facing === undefined && S.mirror);
 
 // Foot Strike (a footstep landing): ankle speed in shin-lengths per second. Both numbers are guesses: tune them on a real floor.
 const FOOT_FAST = 3, FOOT_SLOW = 1;
@@ -87,14 +102,14 @@ function updateTracks(kind: 'hand' | 'foot', dets: Det[], now: number) {
     if (kind === 'hand') {
       if (best.energy > S.slapThresh && now > best.cooldown) {
         best.cooldown = now + 600;
-        best.strike = true;
+        best.strike = true; stats.strikes.hand++;
       }
     } else {
       // footstep: was fast within the last 200 ms, now slow
       if (best.energy > FOOT_FAST) best.fastAt = now;
       if (best.energy < FOOT_SLOW && now - best.fastAt < 200 && now > best.cooldown) {
         best.cooldown = now + 400; best.fastAt = -Infinity;
-        best.strike = true;
+        best.strike = true; stats.strikes.foot++;
       }
     }
   });
@@ -109,6 +124,7 @@ function onHands(results: any, now: number) {
   const { UNIT } = view;
   const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
   handDets = [];
+  stats.handFrames++;
   for (const lm of results.landmarks || []) {
     // palm centre = mean of wrist + 4 knuckles; size = wrist to middle knuckle
     let cx = 0, cy = 0; for (const i of [0, 5, 9, 13, 17]) { cx += lm[i].x; cy += lm[i].y; } cx /= 5; cy /= 5;
@@ -116,11 +132,13 @@ function onHands(results: any, now: number) {
     const [ex, ey] = camToScreen(lm[9].x, lm[9].y), [wx, wy] = camToScreen(lm[0].x, lm[0].y);
     handDets.push({ cx, cy, size, lm, r: Math.max(UNIT * 0.04, Math.hypot(ex - wx, ey - wy) * 1.1) });
   }
+  if (handDets.length) stats.handFramesFound++;
   const keep = floorDetections(handDets, poses).filter(d => d.kind === 'hand');
   updateTracks('hand', keep.map(k => handDets.find(h => h.cx === k.cx && h.cy === k.cy)!), now);
 }
 function onPoses(results: any, now: number) {
   poses = results.landmarks || [];
+  stats.poseFrames++; if (poses.length) stats.poseFramesFound++;
   const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
   const feet: Det[] = floorDetections([], poses).filter(d => d.kind === 'foot').map(d => {
     // shin = knee to ankle of the same leg, in video pixels; the ankle is found again by its exact coordinates
@@ -130,6 +148,7 @@ function onPoses(results: any, now: number) {
     }
     return { cx: d.cx, cy: d.cy, size, lm: null, r: view.UNIT * 0.05 };
   });
+  if (feet.length) stats.footFrames++;
   updateTracks('foot', feet, now);
 }
 
@@ -150,6 +169,7 @@ stage.addEventListener('pointerleave', () => { mouseHand = null; });
 stage.addEventListener('pointerup', e => { if (e.pointerType === 'touch') mouseHand = null; });
 
 // ---------- Camera + MediaPipe ----------
+let lastTimed = 0;
 let landmarker: HandLandmarker | null = null, poseLandmarker: PoseLandmarker | null = null, lastVideoTime = -1, runPose = false;
 
 async function loadLandmarker() {
@@ -160,15 +180,17 @@ async function loadLandmarker() {
     runningMode: 'VIDEO' as const, numHands: 2 * S.playerCapacity,
     minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35,
   });
-  try { landmarker = await HandLandmarker.createFromOptions(files, opts('GPU')); }
-  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+  try { landmarker = await HandLandmarker.createFromOptions(files, opts('GPU')); stats.handDelegate = 'GPU'; }
+  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); stats.handDelegate = 'CPU'; log('hand model fell back to CPU'); }
+  tag('handDelegate', stats.handDelegate);
   const popts = (delegate: 'GPU' | 'CPU') => ({
     baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
     runningMode: 'VIDEO' as const, numPoses: S.playerCapacity,
   });
   // Feet are optional: if the body tracker cannot load, hands still work
-  try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); }
-  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); } catch (e) { console.warn('Body tracker unavailable', e); } }
+  try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); stats.poseDelegate = 'GPU'; }
+  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); stats.poseDelegate = 'CPU'; log('body model fell back to CPU'); } catch (e) { console.warn('Body tracker unavailable', e); log('body tracker unavailable'); } }
+  tag('poseDelegate', stats.poseDelegate);
 }
 $('playerCapacity').addEventListener('change', () => {
   landmarker?.setOptions({ numHands: 2 * S.playerCapacity });
@@ -194,21 +216,29 @@ async function startCamera() {
     const vc: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 } };
     if (S.cameraId) vc.deviceId = { exact: S.cameraId }; else vc.facingMode = { ideal: 'environment' };
     let stream: MediaStream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
+    try { stream = await timed('start camera', () => navigator.mediaDevices.getUserMedia({ video: vc, audio: false })); }
     catch { delete vc.deviceId; delete vc.facingMode; stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
     video.srcObject = stream; await video.play();
+    facing = stream.getVideoTracks()[0].getSettings().facingMode;
+    tag('facing', facing ?? 'unknown');
+    const { handDelegate, poseDelegate } = stats; // models stay loaded across a camera restart
+    Object.assign(stats, { startedAt: performance.now(), handFrames: 0, handFramesFound: 0, poseFrames: 0, poseFramesFound: 0, footFrames: 0, detectMs: [], handDelegate, poseDelegate });
+    stats.strikes = { hand: 0, foot: 0 };
+    cameraStarted();
     keepAwake();
     await listCameras();
     const id = stream.getVideoTracks()[0].getSettings().deviceId; if (id) ($('cameraSel') as HTMLSelectElement).value = id;
     preview.height = Math.round(preview.width * video.videoHeight / video.videoWidth);
-    if (!landmarker) await loadLandmarker();
+    if (!landmarker) await timed('load trackers', loadLandmarker);
     btn.textContent = 'Restart camera';
     setStatus(S.calib ? 'Tracking hands. Press H to hide this panel.' : 'Tracking hands. Next: Calibrate (C) so fish line up with the floor.');
   } catch (err) {
     console.error(err);
+    failure(err, 'startCamera');
     setStatus('Camera or hand tracker failed: ' + ((err as Error).message || err), true);
   } finally { btn.disabled = false; }
 }
+setInterval(() => { if (stats.startedAt) log('tracking', summary()); }, 30000);
 $('startBtn').addEventListener('click', startCamera);
 $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
 
@@ -217,8 +247,11 @@ export function detect(now: number) {
   lastVideoTime = video.currentTime;
   // one model per video frame: hand, pose, hand, pose
   try {
-    if (runPose && poseLandmarker) onPoses(poseLandmarker.detectForVideo(video, now), now);
-    else onHands(landmarker.detectForVideo(video, now), now);
+    const pose = runPose && poseLandmarker, t0 = performance.now();
+    const run = () => pose ? poseLandmarker!.detectForVideo(video, now) : landmarker!.detectForVideo(video, now);
+    const res = now - lastTimed > 1000 ? (lastTimed = now, timed(pose ? 'detect pose' : 'detect hand', run)) : run();
+    stats.detectMs.push(performance.now() - t0); if (stats.detectMs.length > 300) stats.detectMs.shift();
+    if (pose) onPoses(res, now); else onHands(res, now);
   } catch (e) { console.warn(e); }
   runPose = !runPose;
 }
@@ -249,3 +282,55 @@ export function drawPreview(now: number) {
   m.style.background = meterLevel > S.slapThresh ? 'var(--warn)' : 'var(--ok)';
   mark.style.left = (S.slapThresh / maxE * 100) + '%';
 }
+
+// ---------- Test view: camera picture with tracking markers over the Game ----------
+let lastDraw = 0, fps = 0;
+export function drawTestView(c: CanvasRenderingContext2D, contacts: Contact[], now: number) {
+  const { W, H, UNIT } = view;
+  if (lastDraw) fps += (1000 / Math.max(1, now - lastDraw) - fps) * 0.1;
+  lastDraw = now;
+  const f = coverFit(video.videoWidth, video.videoHeight, W, H);
+  c.save();
+  c.globalAlpha = 0.5;
+  if (selfFacing()) { c.translate(W, 0); c.scale(-1, 1); c.drawImage(video, W - f.x - f.w, f.y, f.w, f.h); }
+  else c.drawImage(video, f.x, f.y, f.w, f.h);
+  c.restore();
+
+  const dots = (lms: { x: number; y: number }[], color: string) => {
+    c.fillStyle = color;
+    for (const p of lms) { const [x, y] = camToScreen(p.x, p.y); c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill(); }
+  };
+  for (const body of poses) dots(body, '#fff');
+  for (const d of handDets) dots(d.lm, '#7dffb0'); // every hand seen, also ones held above the Floor: those get dots but no ring
+
+  const color = { hand: '#3ddc84', foot: '#4aa3ff', mouse: '#999' };
+  c.lineWidth = 3;
+  for (const k of contacts) {
+    c.strokeStyle = color[k.kind]; c.beginPath(); c.arc(k.x, k.y, k.r, 0, Math.PI * 2); c.stroke();
+    if (k.strike) strikes.push({ x: k.x, y: k.y, at: now });
+  }
+  strikes = strikes.filter(s => now - s.at < 300);
+  c.font = '16px system-ui'; c.textAlign = 'center';
+  for (const s of strikes) {
+    const p = (now - s.at) / 300;
+    c.globalAlpha = 1 - p; c.strokeStyle = c.fillStyle = '#fff';
+    c.beginPath(); c.arc(s.x, s.y, UNIT * (0.05 + 0.1 * p), 0, Math.PI * 2); c.stroke();
+    c.fillText('Strike', s.x, s.y - UNIT * 0.16);
+  }
+  c.globalAlpha = 1; c.textAlign = 'start';
+
+  const med = [...stats.detectMs].sort((a, b) => a - b)[stats.detectMs.length >> 1];
+  const lines = [
+    `${fps.toFixed(0)} fps, detect ${med === undefined ? '-' : med.toFixed(0) + ' ms'}`,
+    `body: ${poses.length ? 'yes' : 'no'}`,
+    `hands ${contacts.filter(k => k.kind === 'hand').length}, feet ${contacts.filter(k => k.kind === 'foot').length}`,
+    `Strikes: hand ${stats.strikes.hand}, foot ${stats.strikes.foot}`,
+    `hand ${stats.handDelegate}, body ${stats.poseDelegate}`,
+  ];
+  const lh = 20;
+  c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(8, 8, 280, lines.length * lh + 8);
+  c.fillStyle = '#fff'; c.textBaseline = 'top';
+  lines.forEach((l, i) => c.fillText(l, 14, 12 + i * lh));
+  c.textBaseline = 'alphabetic';
+}
+let strikes: { x: number; y: number; at: number }[] = [];

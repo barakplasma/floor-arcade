@@ -51,6 +51,10 @@ The Launcher shows one tile per game. Stand or rest a hand on a tile for 2 secon
 
 Keys: **H** hide panel, **F** fullscreen, **C** calibrate, **Esc** cancel or go back.
 
+## Try it with only a phone
+
+Open the hosted page on the phone, tap Start camera, and tick Test view. Prop the phone so the camera sees your whole body and step back. The body tracker finds feet by first finding a whole person, so a phone pointed straight down at feet alone is expected to find nothing; hands are found from any angle. Untested on a real phone.
+
 ## Feet
 
 The camera must see whole bodies, so mount it high and angled rather than straight down. Hands held above the floor (above knee height) are ignored on purpose. Foot tracking and footstep Strikes have not been tested with real children yet.
@@ -66,6 +70,12 @@ The camera must see whole bodies, so mount it high and angled rather than straig
 - If you move the camera or projector, recalibrate (C).
 - Settings and calibration save automatically.
 - Performance on a Chromebook has not been tested.
+
+## Reporting (optional)
+
+Off until a Rustrak address (a Sentry DSN) is pasted into the panel's Reporting field on that device. Then errors, timings, tracking numbers and notes you type are sent there. Camera and canvas pictures are never sent. No address is stored in the repo or the built site.
+
+For readable stack traces, set four repository secrets: `SENTRY_AUTH_TOKEN`, `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT`. Without them the build still works; source maps are simply not uploaded.
 
 ## Safety
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { associate, solveHomography } from './pure';
+import { associate, coverFit, solveHomography } from './pure';
 
 const apply = (h: number[], [x, y]: number[]) => {
   const w = h[6] * x + h[7] * y + h[8];
@@ -61,5 +61,21 @@ describe('associate', () => {
 
   it('returns all null when there are no tracks', () => {
     expect(associate([], moved, 0.1)).toEqual([null, null, null, null]);
+  });
+});
+
+describe('coverFit', () => {
+  it('same aspect fills the screen exactly', () => {
+    expect(coverFit(1280, 720, 640, 360)).toEqual({ x: 0, y: 0, w: 640, h: 360 });
+  });
+  it('wide picture on a tall screen crops the sides', () => {
+    const r = coverFit(1280, 720, 400, 800);
+    expect(r.h).toBe(800); expect(r.w).toBeGreaterThan(400); expect(r.x).toBeLessThan(0);
+    expect(r.x + r.w / 2).toBeCloseTo(200);
+  });
+  it('tall picture on a wide screen crops top and bottom', () => {
+    const r = coverFit(720, 1280, 800, 400);
+    expect(r.w).toBe(800); expect(r.h).toBeGreaterThan(400); expect(r.y).toBeLessThan(0);
+    expect(r.y + r.h / 2).toBeCloseTo(200);
   });
 });

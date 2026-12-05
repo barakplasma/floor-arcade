@@ -101,6 +101,10 @@ try {
   await page.waitForFunction(() => /^(Tracking hands|Camera or hand tracker failed)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
   const text = await status.textContent();
   if (!text.startsWith('Tracking hands')) fail('camera start: ' + text);
+  await page.check('#testView');
+  await page.waitForTimeout(1000);
+  if ((await whole()) < 2) fail('canvas is a single flat colour in Test view');
+  await page.uncheck('#testView');
   const ft = await page.evaluate(() => new Promise(done => {
     const ts = [];
     const tick = t => { ts.push(t); if (t - ts[0] < 10000) requestAnimationFrame(tick); else {

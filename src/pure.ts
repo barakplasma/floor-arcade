@@ -36,3 +36,9 @@ export function associate<T extends { cx: number; cy: number }>(
     return best;
   });
 }
+
+// Rectangle (CSS pixels, may start off-screen) where a vw x vh picture fills W x H undistorted, centred, long side cropped.
+export function coverFit(vw: number, vh: number, W: number, H: number): { x: number; y: number; w: number; h: number } {
+  const k = Math.max(W / vw, H / vh), w = vw * k, h = vh * k;
+  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+}

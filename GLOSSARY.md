@@ -39,3 +39,7 @@ _Avoid_: Exit button, back button
 **Calibration**:
 The one-time alignment that tells the camera where the **Floor** is.
 _Avoid_: Setup, alignment
+
+**Test view**:
+The camera picture shown on the device's own screen with the **Game** and tracking markers drawn over it, for trying the arcade without a projector. **Calibration** is ignored while it is on.
+_Avoid_: AR mode, XR, preview, debug mode
