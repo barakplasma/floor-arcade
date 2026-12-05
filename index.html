@@ -51,8 +51,11 @@
   #meter { height: 8px; background: var(--control); border-radius: 4px; position: relative; overflow: hidden; margin: 4px 0 2px; }
   #meterFill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ok); transition: width 60ms linear; }
   #meterMark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); }
-  #gear { position: fixed; top: 14px; right: 14px; width: 44px; height: 44px; margin: 0; padding: 0;
+  #gear, #tvOff { position: fixed; top: 14px; right: 14px; width: 44px; height: 44px; margin: 0; padding: 0; z-index: 3;
     font-size: 22px; opacity: .35; border-radius: 50%; background: var(--control); color: var(--panel-fg); }
+  body:not(.clean) #gear { opacity: .9; } /* the panel can overlap a narrow phone: keep the gear above it and easy to see */
+  #tvOff { right: 66px; display: none; font-size: 15px; opacity: .8; }
+  body.testview #tvOff { display: block; }
   kbd { background: var(--control); border-radius: 4px; padding: 0 5px; font-size: 11px; }
 </style>
 </head>
@@ -61,19 +64,25 @@
 <video id="video" playsinline muted></video>
 
 <button id="gear" aria-label="Toggle settings panel">⚙</button>
+<button id="tvOff" aria-label="Turn Test view off">📷✕</button>
 
 <div id="panel">
-  <h1>🐠 FloorArcade</h1>
+  <div class="row" style="align-items:center"><!-- ✕ on the left: the gear sits over the panel's top-right corner on a narrow phone -->
+    <button id="closeBtn" class="secondary" style="flex:none;width:auto;margin:0 0 10px;padding:6px 14px" aria-label="Close settings panel">✕</button>
+    <h1 style="flex:1">🐠 FloorArcade</h1></div>
 
   <div class="hide-when-cal">
     <button id="startBtn">Start camera</button>
     <label>Camera <select id="cameraSel"><option value="">Default</option></select></label>
     <label>Children <select id="playerCapacity"><option>1</option><option>2</option></select></label>
     <label>Test view (no projector) <input type="checkbox" id="testView"></label>
+    <label>Test view readout <input type="checkbox" id="testHud"></label>
   </div>
 
   <canvas id="preview" width="320" height="180" aria-label="Camera preview"></canvas>
   <div id="status">Move the mouse over the water to test. Click to splash.</div>
+  <h2>Tracking stats</h2>
+  <div id="stats" class="hint" style="white-space:pre-line">Start the camera to see numbers here.</div>
 
   <h2>Line up camera and projector</h2>
   <div class="row">

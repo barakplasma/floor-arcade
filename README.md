@@ -55,6 +55,8 @@ Keys: **H** hide panel, **F** fullscreen, **C** calibrate, **Esc** cancel or go 
 
 Open the hosted page on the phone, tap Start camera, and tick Test view. Prop the phone so the camera sees your whole body and step back. The body tracker finds feet by first finding a whole person, so a phone pointed straight down at feet alone is expected to find nothing; hands are found from any angle. Untested on a real phone.
 
+The ✕ in the panel's corner (or ⚙) hides the settings panel; while Test view is on, the 📷✕ button beside ⚙ switches it off. The panel's "Tracking stats" block shows how often a body, feet and hands were found, detection speed, Strike counts and the fastest foot seen, so a stomp test can be read on the phone itself.
+
 ## Feet
 
 The camera must see whole bodies, so mount it high and angled rather than straight down. Hands held above the floor (above knee height) are ignored on purpose. Foot tracking and footstep Strikes have not been tested with real children yet.

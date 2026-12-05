@@ -21,6 +21,7 @@ export const stats = {
   handFrames: 0, handFramesFound: 0,   // hand model runs, and runs that found at least one hand
   poseFrames: 0, poseFramesFound: 0,   // same for the body model
   footFrames: 0,                       // body model runs that yielded at least one foot Contact
+  footEnergyMax: 0, footFastEvents: 0, // fastest ankle seen, and times it passed FOOT_FAST: tells a stomp that was too soft from one never seen
   strikes: { hand: 0, foot: 0 },
   detectMs: [] as number[],            // last 300 detectForVideo durations
   handDelegate: 'none', poseDelegate: 'none',
@@ -31,7 +32,7 @@ let facing: string | undefined;
 export const selfFacing = () => facing === 'user' || (facing === undefined && S.mirror);
 
 // Foot Strike (a footstep landing): ankle speed in shin-lengths per second. Both numbers are guesses: tune them on a real floor.
-const FOOT_FAST = 3, FOOT_SLOW = 1;
+export const FOOT_FAST = 3, FOOT_SLOW = 1;
 
 type Track = {
   kind: 'hand' | 'foot'; fastAt: number;
@@ -106,7 +107,8 @@ function updateTracks(kind: 'hand' | 'foot', dets: Det[], now: number) {
       }
     } else {
       // footstep: was fast within the last 200 ms, now slow
-      if (best.energy > FOOT_FAST) best.fastAt = now;
+      stats.footEnergyMax = Math.max(stats.footEnergyMax, best.energy);
+      if (best.energy > FOOT_FAST) { if (now - best.fastAt > 400) stats.footFastEvents++; best.fastAt = now; }
       if (best.energy < FOOT_SLOW && now - best.fastAt < 200 && now > best.cooldown) {
         best.cooldown = now + 400; best.fastAt = -Infinity;
         best.strike = true; stats.strikes.foot++;
@@ -222,7 +224,7 @@ async function startCamera() {
     facing = stream.getVideoTracks()[0].getSettings().facingMode;
     tag('facing', facing ?? 'unknown');
     const { handDelegate, poseDelegate } = stats; // models stay loaded across a camera restart
-    Object.assign(stats, { startedAt: performance.now(), handFrames: 0, handFramesFound: 0, poseFrames: 0, poseFramesFound: 0, footFrames: 0, detectMs: [], handDelegate, poseDelegate });
+    Object.assign(stats, { startedAt: performance.now(), handFrames: 0, handFramesFound: 0, poseFrames: 0, poseFramesFound: 0, footFrames: 0, footEnergyMax: 0, footFastEvents: 0, detectMs: [], handDelegate, poseDelegate });
     stats.strikes = { hand: 0, foot: 0 };
     cameraStarted();
     keepAwake();
@@ -319,6 +321,7 @@ export function drawTestView(c: CanvasRenderingContext2D, contacts: Contact[], n
   }
   c.globalAlpha = 1; c.textAlign = 'start';
 
+  if (!S.testHud) return;
   const med = [...stats.detectMs].sort((a, b) => a - b)[stats.detectMs.length >> 1];
   const lines = [
     `${fps.toFixed(0)} fps, detect ${med === undefined ? '-' : med.toFixed(0) + ' ms'}`,
