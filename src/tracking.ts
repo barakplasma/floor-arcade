@@ -292,7 +292,7 @@ export function drawTestView(c: CanvasRenderingContext2D, contacts: Contact[], n
     for (const p of lms) { const [x, y] = camToScreen(p.x, p.y); c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill(); }
   };
   for (const body of poses) dots(body, '#fff');
-  for (const t of tracks) if (t.kind === 'hand' && now - t.seen < 250) dots(t.lm, '#7dffb0');
+  for (const d of handDets) dots(d.lm, '#7dffb0'); // every hand seen, also ones held above the Floor: those get dots but no ring
 
   const color = { hand: '#3ddc84', foot: '#4aa3ff', mouse: '#999' };
   c.lineWidth = 3;
