@@ -183,17 +183,21 @@ async function listCameras() {
   if (S.cameraId && devs.some(d => d.deviceId === S.cameraId)) sel.value = S.cameraId;
 }
 
+const keepAwake = () => { (navigator as any).wakeLock?.request('screen').catch(() => {}); }; // missing or refused: ignore
+document.addEventListener('visibilitychange', () => { if (!document.hidden && video.srcObject) keepAwake(); });
+
 async function startCamera() {
   audio();
   const btn = $('startBtn') as HTMLButtonElement; btn.disabled = true;
   try {
     if (video.srcObject) (video.srcObject as MediaStream).getTracks().forEach(t => t.stop());
     const vc: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 } };
-    if (S.cameraId) vc.deviceId = { exact: S.cameraId };
+    if (S.cameraId) vc.deviceId = { exact: S.cameraId }; else vc.facingMode = { ideal: 'environment' };
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
-    catch { delete vc.deviceId; stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
+    catch { delete vc.deviceId; delete vc.facingMode; stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
     video.srcObject = stream; await video.play();
+    keepAwake();
     await listCameras();
     const id = stream.getVideoTracks()[0].getSettings().deviceId; if (id) ($('cameraSel') as HTMLSelectElement).value = id;
     preview.height = Math.round(preview.width * video.videoHeight / video.videoWidth);

@@ -19,17 +19,17 @@
   }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
-  #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #stage { touch-action: none; position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   body.clean #stage { cursor: none; }
   video { display: none; }
 
   #panel { position: fixed; top: 14px; left: 14px; width: 300px; max-height: calc(100vh - 28px);
     overflow: auto; background: var(--panel-bg); color: var(--panel-fg); border-radius: 14px;
     padding: 16px 18px; font-size: 13px; line-height: 1.4; box-shadow: 0 10px 40px rgba(0,0,0,.45);
-    box-sizing: border-box; }
+    box-sizing: border-box; max-width: calc(100vw - 28px); }
   body.clean #panel { display: none; }
   /* While calibrating, park the panel in the middle so all four corner dots stay visible */
-  body.calibrating #panel { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 380px; }
+  body.calibrating #panel { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 380px; max-width: calc(100vw - 28px); }
   body.calibrating #panel .hide-when-cal { display: none; }
   #panel h1 { font-size: 17px; margin: 0 0 10px; }
   #panel h2 { font-size: 13px; margin: 16px 0 4px; color: var(--accent); font-weight: 600; }
@@ -51,12 +51,16 @@
   #meter { height: 8px; background: var(--control); border-radius: 4px; position: relative; overflow: hidden; margin: 4px 0 2px; }
   #meterFill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ok); transition: width 60ms linear; }
   #meterMark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); }
+  #gear { position: fixed; top: 14px; right: 14px; width: 44px; height: 44px; margin: 0; padding: 0;
+    font-size: 22px; opacity: .35; border-radius: 50%; background: var(--control); color: var(--panel-fg); }
   kbd { background: var(--control); border-radius: 4px; padding: 0 5px; font-size: 11px; }
 </style>
 </head>
 <body>
 <canvas id="stage"></canvas>
 <video id="video" playsinline muted></video>
+
+<button id="gear" aria-label="Toggle settings panel">⚙</button>
 
 <div id="panel">
   <h1>🐠 FloorArcade</h1>
@@ -98,6 +102,10 @@
     <label>Show hand dots <input type="checkbox" id="showDots"></label>
     <label>Sound volume <input type="range" id="volume" min="0" max="1" step="0.05"></label>
 
+    <div class="row">
+      <button id="fsBtn" class="secondary">Fullscreen</button>
+      <button id="backBtn" class="secondary">Back to Launcher</button>
+    </div>
     <p class="hint" style="margin-top:14px"><kbd>H</kbd> hide panel · <kbd>F</kbd> fullscreen · <kbd>C</kbd> calibrate · <kbd>Esc</kbd> cancel</p>
   </div>
 </div>

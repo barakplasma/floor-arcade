@@ -7,7 +7,7 @@ function loadPlaywright() {
   try { return require('playwright'); } catch {}
   return require(execSync('npm root -g').toString().trim() + '/playwright'); // global install
 }
-const { chromium } = loadPlaywright();
+const { chromium, devices } = loadPlaywright();
 
 const PORT = process.env.PORT || '4173'; // parallel worktrees need different ports
 const URL = `http://localhost:${PORT}/`;
@@ -84,6 +84,35 @@ try {
   if ((await active()) !== null) fail('Esc did not return to the Launcher');
 
   for (const e of errors) fail(e);
+
+  // ---- Phone pass: Pixel 7 emulation, touch only ----
+  const phone = await browser.newContext({ ...devices['Pixel 7'] });
+  const pp = await phone.newPage();
+  const perrors = [];
+  pp.on('console', m => { if (m.type() === 'error') perrors.push('phone console: ' + m.text()); });
+  pp.on('pageerror', e => perrors.push('phone pageerror: ' + e.message));
+  await pp.goto(URL);
+  await pp.waitForTimeout(1000);
+  const clean = () => pp.evaluate(() => document.body.classList.contains('clean'));
+  const edge = await pp.evaluate(() => document.getElementById('panel').getBoundingClientRect().right);
+  if (edge > (await pp.evaluate(() => window.innerWidth))) fail('panel right edge is outside the phone viewport: ' + edge);
+  await pp.tap('#gear');
+  if (!(await clean())) fail('gear tap did not hide the panel');
+  await pp.tap('#gear');
+  if (await clean()) fail('second gear tap did not show the panel');
+  // Launcher tile centre is (50%, 50%): drive it with touch pointer events for 2.5 s.
+  await pp.evaluate(async () => {
+    const c = document.getElementById('stage'), x = innerWidth / 2, y = innerHeight / 2;
+    const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
+    fire('pointerdown', 0);
+    for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }
+  });
+  await pp.waitForTimeout(500);
+  if ((await pp.evaluate(() => window.__activeGame)) !== 'aquarium') fail('phone: Dwell did not start the Aquarium');
+  await pp.tap('#backBtn');
+  await pp.waitForTimeout(900);
+  if ((await pp.evaluate(() => window.__activeGame)) !== null) fail('phone: Back to Launcher did not return to the Launcher');
+  for (const e of perrors) fail(e);
 } catch (e) {
   fail(e.stack || String(e));
 } finally {
