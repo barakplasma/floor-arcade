@@ -7,9 +7,9 @@ import { bloop } from '../audio';
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 // ---------- Sound ----------
-function splashSound() {
-  bloop(520, 150, 0.35, 0.35);
-  for (let i = 0; i < 4; i++) bloop(700 + Math.random() * 700, 1400 + Math.random() * 600, 0.08, 0.12, 0.08 + i * 0.06 + Math.random() * 0.04);
+function splashSound(vol = 1) {
+  bloop(520, 150, 0.35, 0.35 * vol);
+  for (let i = 0; i < 4; i++) bloop(700 + Math.random() * 700, 1400 + Math.random() * 600, 0.08, 0.12 * vol, 0.08 + i * 0.06 + Math.random() * 0.04);
 }
 function nibbleSound() { bloop(900 + Math.random() * 400, 1600, 0.07, 0.06); }
 
@@ -304,12 +304,12 @@ function spawnBubbles(x: number, y: number, n: number, power = 1) {
     bubbles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: rand(0.006, 0.02) * view.UNIT, life: rand(0.8, 1.8), age: 0 });
   }
 }
-function splash(x: number, y: number) {
-  ripples.push({ x, y, age: 0 });
-  spawnBubbles(x, y, 26, 1);
-  const radius = S.reach * view.UNIT * 1.3;
+function splash(x: number, y: number, small = false) {
+  ripples.push({ x, y, age: 0, size: small ? 0.5 : undefined });
+  spawnBubbles(x, y, small ? 8 : 26, 1);
+  const radius = S.reach * view.UNIT * 1.3 * (small ? 0.5 : 1);
   for (const f of fish) f.scare(x, y, radius);
-  splashSound();
+  splashSound(small ? 0.5 : 1);
 }
 
 // ---------- Water ----------
@@ -391,7 +391,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
   for (const h of contacts) {
     // a camera hand appearing makes a small ripple
     if (h.kind === 'hand' && !prevIds.has(h.id)) ripples.push({ x: h.x, y: h.y, age: 0, size: 0.4 });
-    if (h.strike) splash(h.x, h.y);
+    if (h.strike) splash(h.x, h.y, h.kind === 'foot');
     if (Math.random() < dt * 3) spawnBubbles(h.x + rand(-1, 1) * h.r, h.y + rand(-1, 1) * h.r, 1, 0.15);
   }
   prevIds.clear(); for (const h of contacts) prevIds.add(h.id);

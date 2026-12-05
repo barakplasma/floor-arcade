@@ -1,7 +1,8 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { $, S, save, setStatus, view, stage, preview, pctx, video } from './settings';
 import { audio } from './audio';
 import { associate } from './pure';
+import { floorDetections } from './floor-rule';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
 export type Contact = {
@@ -14,7 +15,11 @@ export type Contact = {
 
 export { associate };
 
+// Foot Strike (a footstep landing): ankle speed in shin-lengths per second. Both numbers are guesses: tune them on a real floor.
+const FOOT_FAST = 3, FOOT_SLOW = 1;
+
 type Track = {
+  kind: 'hand' | 'foot'; fastAt: number;
   id: number; cx: number; cy: number; size: number; lm: any; seen: number;
   hist: { t: number; x: number; y: number; s: number }[];
   energy: number; cooldown: number; x: number; y: number; r: number; fresh: boolean; strike: boolean;
@@ -29,7 +34,7 @@ let meterLevel = 0;
 // Each Contact's strike flag is read once, then cleared, so it is true for exactly one frame.
 export function contactsNow(now: number): Contact[] {
   const list: Contact[] = tracks.filter(t => now - t.seen < 250).map(t => {
-    const c: Contact = { id: t.id, kind: 'hand', x: t.x, y: t.y, r: t.r, strike: t.strike };
+    const c: Contact = { id: t.id, kind: t.kind, x: t.x, y: t.y, r: t.r, strike: t.strike };
     t.strike = false; return c;
   });
   if (mouseHand && now - mouseHand.seen < 1500) {
@@ -50,51 +55,82 @@ export function drawContactGlow(c: CanvasRenderingContext2D, contacts: Contact[]
   }
 }
 
-function updateTracks(results: any, now: number) {
-  const { UNIT } = view;
+type Det = { cx: number; cy: number; size: number; lm: any; r: number };
+
+// Hand and foot tracks live in one list; each kind is matched only against its own kind.
+function updateTracks(kind: 'hand' | 'foot', dets: Det[], now: number) {
+  const matched = associate(tracks.filter(t => t.kind === kind), dets, 0.25);
   const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
-  const dets: { cx: number; cy: number; size: number; lm: any }[] = [];
-  for (const lm of results.landmarks || []) {
-    // palm centre = mean of wrist + 4 knuckles; size = wrist to middle knuckle
-    const idx = [0, 5, 9, 13, 17];
-    let cx = 0, cy = 0; for (const i of idx) { cx += lm[i].x; cy += lm[i].y; } cx /= 5; cy /= 5;
-    const size = Math.hypot((lm[9].x - lm[0].x) * vw, (lm[9].y - lm[0].y) * vh);
-    dets.push({ cx, cy, size, lm });
-  }
-  const matched = associate(tracks, dets, 0.25);
   dets.forEach((d, i) => {
     let best = matched[i];
     if (!best) {
-      best = { id: nextId++, hist: [], energy: 0, cooldown: 0, x: 0, y: 0, r: 0, fresh: true, strike: false, cx: d.cx, cy: d.cy, size: d.size, lm: d.lm, seen: now };
+      best = { kind, fastAt: -Infinity, id: nextId++, hist: [], energy: 0, cooldown: 0, x: 0, y: 0, r: 0, fresh: true, strike: false, cx: d.cx, cy: d.cy, size: d.size, lm: d.lm, seen: now };
       tracks.push(best);
     }
     Object.assign(best, { cx: d.cx, cy: d.cy, size: d.size, lm: d.lm, seen: now });
 
     // Floor position (smoothed)
     const [sx, sy] = camToScreen(d.cx, d.cy);
-    const [ex, ey] = camToScreen(d.lm[9].x, d.lm[9].y), [wx, wy] = camToScreen(d.lm[0].x, d.lm[0].y);
-    const r = Math.max(UNIT * 0.04, Math.hypot(ex - wx, ey - wy) * 1.1);
-    if (best.fresh) { best.x = sx; best.y = sy; best.r = r; best.fresh = false; }
-    else { best.x += (sx - best.x) * 0.5; best.y += (sy - best.y) * 0.5; best.r += (r - best.r) * 0.3; }
+    if (best.fresh) { best.x = sx; best.y = sy; best.r = d.r; best.fresh = false; }
+    else { best.x += (sx - best.x) * 0.5; best.y += (sy - best.y) * 0.5; best.r += (d.r - best.r) * 0.3; }
 
-    // slap energy: speed in hand-lengths per second, plus how fast the hand grows/shrinks (moving toward/away from camera)
+    // energy: speed in hand-lengths (or shin-lengths) per second; hands also count how fast they grow/shrink (moving toward/away from camera)
     best.hist.push({ t: now, x: d.cx * vw, y: d.cy * vh, s: d.size });
     while (best.hist.length > 2 && now - best.hist[0].t > 120) best.hist.shift();
     const a = best.hist[0], b = best.hist[best.hist.length - 1], dt = (b.t - a.t) / 1000;
     if (dt > 0.03 && a.s > 2 && b.s > 2) {
       const planar = Math.hypot(b.x - a.x, b.y - a.y) / ((a.s + b.s) / 2) / dt;
-      const depth = Math.abs(Math.log(b.s / a.s)) / dt;
+      const depth = kind === 'hand' ? Math.abs(Math.log(b.s / a.s)) / dt : 0;
       best.energy = planar + 4 * depth;
     } else best.energy = 0;
 
-    if (best.energy > S.slapThresh && now > best.cooldown) {
-      best.cooldown = now + 600;
-      best.strike = true;
+    if (kind === 'hand') {
+      if (best.energy > S.slapThresh && now > best.cooldown) {
+        best.cooldown = now + 600;
+        best.strike = true;
+      }
+    } else {
+      // footstep: was fast within the last 200 ms, now slow
+      if (best.energy > FOOT_FAST) best.fastAt = now;
+      if (best.energy < FOOT_SLOW && now - best.fastAt < 200 && now > best.cooldown) {
+        best.cooldown = now + 400; best.fastAt = -Infinity;
+        best.strike = true;
+      }
     }
   });
   tracks = tracks.filter(t => now - t.seen < 400);
-  const e = Math.max(0, ...tracks.map(t => t.energy || 0));
+  const e = Math.max(0, ...tracks.filter(t => t.kind === 'hand').map(t => t.energy || 0));
   meterLevel = Math.max(e, meterLevel * 0.85);
+}
+
+// Camera hand/pose results -> tracks. Only the model that just ran updates its own tracks.
+let handDets: Det[] = [], poses: any[][] = [];
+function onHands(results: any, now: number) {
+  const { UNIT } = view;
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  handDets = [];
+  for (const lm of results.landmarks || []) {
+    // palm centre = mean of wrist + 4 knuckles; size = wrist to middle knuckle
+    let cx = 0, cy = 0; for (const i of [0, 5, 9, 13, 17]) { cx += lm[i].x; cy += lm[i].y; } cx /= 5; cy /= 5;
+    const size = Math.hypot((lm[9].x - lm[0].x) * vw, (lm[9].y - lm[0].y) * vh);
+    const [ex, ey] = camToScreen(lm[9].x, lm[9].y), [wx, wy] = camToScreen(lm[0].x, lm[0].y);
+    handDets.push({ cx, cy, size, lm, r: Math.max(UNIT * 0.04, Math.hypot(ex - wx, ey - wy) * 1.1) });
+  }
+  const keep = floorDetections(handDets, poses).filter(d => d.kind === 'hand');
+  updateTracks('hand', keep.map(k => handDets.find(h => h.cx === k.cx && h.cy === k.cy)!), now);
+}
+function onPoses(results: any, now: number) {
+  poses = results.landmarks || [];
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const feet: Det[] = floorDetections([], poses).filter(d => d.kind === 'foot').map(d => {
+    // shin = knee to ankle of the same leg, in video pixels; the ankle is found again by its exact coordinates
+    let size = 0;
+    for (const body of poses) for (const [k, a] of [[25, 27], [26, 28]]) {
+      if (body[a].x === d.cx && body[a].y === d.cy) size = Math.hypot((body[k].x - body[a].x) * vw, (body[k].y - body[a].y) * vh);
+    }
+    return { cx: d.cx, cy: d.cy, size, lm: null, r: view.UNIT * 0.05 };
+  });
+  updateTracks('foot', feet, now);
 }
 
 // Mouse test: move = hand, click = Strike
@@ -112,19 +148,29 @@ stage.addEventListener('pointerdown', e => {
 stage.addEventListener('pointerleave', () => { mouseHand = null; });
 
 // ---------- Camera + MediaPipe ----------
-let landmarker: HandLandmarker | null = null, lastVideoTime = -1;
+let landmarker: HandLandmarker | null = null, poseLandmarker: PoseLandmarker | null = null, lastVideoTime = -1, runPose = false;
 
 async function loadLandmarker() {
-  setStatus('Loading hand tracker…');
+  setStatus('Loading hand and body trackers…');
   const files = await FilesetResolver.forVisionTasks('./mediapipe');
   const opts = (delegate: 'GPU' | 'CPU') => ({
     baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate },
-    runningMode: 'VIDEO' as const, numHands: 2,
+    runningMode: 'VIDEO' as const, numHands: 2 * S.playerCapacity,
     minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35,
   });
   try { landmarker = await HandLandmarker.createFromOptions(files, opts('GPU')); }
   catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+  const popts = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
+    runningMode: 'VIDEO' as const, numPoses: S.playerCapacity,
+  });
+  try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); }
+  catch { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); }
 }
+$('playerCapacity').addEventListener('change', () => {
+  landmarker?.setOptions({ numHands: 2 * S.playerCapacity });
+  poseLandmarker?.setOptions({ numPoses: S.playerCapacity });
+});
 
 async function listCameras() {
   const sel = $('cameraSel') as HTMLSelectElement;
@@ -160,9 +206,14 @@ $('startBtn').addEventListener('click', startCamera);
 $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
 
 export function detect(now: number) {
-  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  if (!landmarker || !poseLandmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
-  try { updateTracks(landmarker.detectForVideo(video, now), now); } catch (e) { console.warn(e); }
+  // one model per video frame: hand, pose, hand, pose
+  try {
+    if (runPose) onPoses(poseLandmarker.detectForVideo(video, now), now);
+    else onHands(landmarker.detectForVideo(video, now), now);
+  } catch (e) { console.warn(e); }
+  runPose = !runPose;
 }
 
 // ---------- Preview (camera view in panel) ----------
@@ -173,7 +224,8 @@ export function drawPreview(now: number) {
   else { pctx.fillStyle = '#111'; pctx.fillRect(0, 0, pw, ph); pctx.fillStyle = '#789'; pctx.font = '13px system-ui'; pctx.fillText('Camera off', 12, 22); }
 
   for (const t of tracks) {
-    if (now - t.seen > 250 || !t.lm) continue;
+    if (now - t.seen > 250) continue;
+    if (t.kind === 'foot') { pctx.fillStyle = '#5cc8ff'; pctx.beginPath(); pctx.arc(t.cx * pw, t.cy * ph, 4, 0, Math.PI * 2); pctx.fill(); continue; }
     pctx.fillStyle = t.energy > S.slapThresh ? '#ff5d5d' : '#7dffb0';
     for (const p of t.lm) { pctx.beginPath(); pctx.arc(p.x * pw, p.y * ph, 2.2, 0, Math.PI * 2); pctx.fill(); }
   }
