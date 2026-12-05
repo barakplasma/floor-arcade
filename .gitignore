@@ -1,5 +1,16 @@
 # Only the app goes in the repo. Videos, voiceovers and everything else stay local.
-*
+/*
 !.gitignore
 !index.html
 !README.md
+!GLOSSARY.md
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!/scripts/
+!/src/
+!/docs/
+!/public/
+public/mediapipe
+public/models
