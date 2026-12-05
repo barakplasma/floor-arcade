@@ -45,7 +45,22 @@ try {
 
   if ((await whole()) < 2) fail('canvas is a single flat colour');
 
-  await page.mouse.move(100, 100);
+  const active = () => page.evaluate(() => window.__activeGame);
+  // A still mouse stops counting as a Contact after 1.5 s, so hold by jiggling inside the target.
+  const hold = async (x, y, ms) => {
+    for (let t = 0; t < ms; t += 250) { await page.mouse.move(x + (t % 500 ? 4 : 0), y); await page.waitForTimeout(250); }
+  };
+  const launchAquarium = async () => {
+    await page.mouse.move(100, 100);
+    await page.mouse.move(640, 360, { steps: 10 });
+    await hold(640, 360, 2500);
+    await page.waitForTimeout(500); // fade completes
+  };
+
+  if ((await active()) !== null) fail('page did not open on the Launcher');
+  await launchAquarium();
+  if ((await active()) !== 'aquarium') fail('Dwell on the Aquarium tile did not start it, got ' + (await active()));
+
   await page.mouse.move(400, 300, { steps: 10 });
   await page.mouse.move(640, 360, { steps: 10 });
   const before = await pixels();
@@ -53,6 +68,20 @@ try {
   await page.waitForTimeout(300);
   const after = await pixels();
   if (before.every((v, i) => v === after[i])) fail('pixels near the centre did not change after the click');
+
+  await page.keyboard.press('h'); // hide the settings panel, which covers the Home tile
+  // Home tile: bottom-left, centre about (101, 619) at 1280x720. Arrive from outside, then Dwell 3 s.
+  await page.mouse.move(400, 400, { steps: 5 });
+  await page.mouse.move(101, 619, { steps: 10 });
+  await hold(101, 619, 3500);
+  await page.waitForTimeout(500);
+  if ((await active()) !== null) fail('Dwell on the Home tile did not return to the Launcher');
+
+  await launchAquarium();
+  if ((await active()) !== 'aquarium') fail('second launch failed');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  if ((await active()) !== null) fail('Esc did not return to the Launcher');
 
   for (const e of errors) fail(e);
 } catch (e) {

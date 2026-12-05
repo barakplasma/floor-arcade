@@ -6,6 +6,12 @@ export function audio(): AudioContext | null {
   if (actx.state === 'suspended') actx.resume();
   return actx;
 }
+export function say(text: string) {
+  if (S.volume <= 0 || typeof speechSynthesis === 'undefined') return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.volume = S.volume;
+  speechSynthesis.speak(u);
+}
 export function bloop(freqStart: number, freqEnd: number, dur: number, vol: number, delay = 0) {
   const a = audio(); if (!a || S.volume <= 0) return;
   const t = a.currentTime + delay;

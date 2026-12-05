@@ -1,4 +1,7 @@
-import { stage, ctx, view, setStatus } from './settings';
+import { $, stage, ctx, view, setStatus } from './settings';
+import { say } from './audio';
+import { Dwell } from './dwell';
+import { frame as launcherFrame, ring, inRect } from './launcher';
 import { calibrating, startCalibration, endCalibration, drawCalibrationTargets } from './calibration';
 import { contactsNow, detect, drawPreview } from './tracking';
 import type { Game } from './game';
@@ -16,8 +19,21 @@ function resize() {
 window.addEventListener('resize', resize); resize();
 
 const games: Game[] = [aquarium];
-let active: Game = games[0];
-active.start();
+let active: Game | null = null; // null = Launcher
+let homeDwell = new Dwell(3, true);
+const publish = () => { (window as any).__activeGame = active ? active.id : null; $('game-aquarium').hidden = active !== aquarium; };
+publish();
+
+// Soft transition: fade to black, swap at the midpoint, fade back in.
+const FADE = 0.3; // seconds each way, 0.6 s total
+let pending: { to: Game | null } | null = null, fadeT = 0;
+function switchTo(to: Game | null) { if (!pending) { pending = { to }; fadeT = 0; } }
+function swap(to: Game | null) {
+  active?.stop();
+  active = to;
+  if (to) { say(to.title); to.start(); homeDwell = new Dwell(3, true); }
+  publish();
+}
 
 // ---------- Main loop ----------
 let last = performance.now();
@@ -28,7 +44,26 @@ function frame(now: number) {
 
   if (calibrating) { drawCalibrationTargets(); drawPreview(now); requestAnimationFrame(frame); return; }
 
-  active.frame(ctx, dt, now / 1000, contacts);
+  const busy = pending !== null;
+  if (active) {
+    active.frame(ctx, dt, now / 1000, contacts);
+    const { UNIT, H } = view, side = 0.22 * UNIT, x = UNIT * 0.03, y = H - side - UNIT * 0.03;
+    if (homeDwell.update(dt, inRect(contacts, x, y, side, side)) && !busy) switchTo(null);
+    ctx.save(); ctx.globalAlpha = 0.6; ctx.font = `${side * 0.6}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🏠', x + side / 2, y + side / 2); ctx.restore();
+    ring(ctx, x, y, side, side, homeDwell.progress, '#fff');
+  } else {
+    const g = launcherFrame(ctx, dt, now / 1000, contacts, games);
+    if (g && !busy) switchTo(g);
+  }
+
+  if (pending) {
+    fadeT += dt;
+    if (fadeT >= FADE && active !== pending.to) swap(pending.to);
+    if (fadeT >= 2 * FADE) pending = null;
+    const a = pending ? 1 - Math.abs(fadeT - FADE) / FADE : 0;
+    ctx.save(); ctx.globalAlpha = Math.min(1, Math.max(0, a)); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, view.W, view.H); ctx.restore();
+  }
 
   drawPreview(now);
   requestAnimationFrame(frame);
@@ -42,5 +77,6 @@ window.addEventListener('keydown', e => {
   if (k === 'h') document.body.classList.toggle('clean');
   else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
   else if (k === 'c') calibrating ? endCalibration() : startCalibration();
+  else if (k === 'escape' && !calibrating) { if (active) switchTo(null); }
   else if (k === 'escape' && calibrating) { endCalibration(); setStatus('Calibration cancelled.'); }
 });
