@@ -3,3 +3,5 @@ dist
 # Filled by scripts/fetch-assets.mjs
 public/mediapipe
 public/models
+# Temporary agent worktrees
+.claude/worktrees
