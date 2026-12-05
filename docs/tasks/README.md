@@ -1,6 +1,6 @@
-# FloorArcade PR 1: task briefs
+# FloorArcade task briefs
 
-PR 1 delivers the platform plus the ported Aquarium. The other ten games come later, one PR each.
+PR 1 (tasks 01–06) delivered the platform plus the ported Aquarium. PR 2 (tasks 07 and 08, run one after the other) adds the Test view and optional reporting. The other ten games come later, one PR each.
 
 Each brief is written for an agent that has not seen any earlier discussion. Read `GLOSSARY.md` first and use its terms in code, comments and UI text. Words listed there under _Avoid_ must not appear as new identifiers.
 
