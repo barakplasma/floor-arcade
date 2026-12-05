@@ -32,7 +32,7 @@ Tests: triggers at 2 s and not before; leaving at 1 s then waiting 1 s gives pro
 
 ## Launcher (`src/launcher.ts`)
 
-- Draws a dark, softly glowing background and one tile per entry of `games`, centred in a row. Tile side is `0.3 * UNIT`, rounded corners, the game's `icon` emoji large in the middle and its `title` under it.
+- Draws a dark, softly glowing background and one tile per entry of `games`, centred in a row. Tile side is `0.35 * UNIT` (about 28 cm on the target Floor), rounded corners, the game's `icon` emoji large in the middle and its `title` under it.
 - Colours: bright, saturated tiles on a near-black background. The Floor is often a dark foam play mat, where pale or low-contrast shapes disappear.
 - Call `drawContactGlow(c, contacts)` (from `src/tracking.ts`) after the background and before the tiles. Without it, hands on the dark Launcher are hard for the camera to see.
 - Each tile owns a `Dwell(2)`. A tile is "inside" when any Contact's centre is within the tile. Draw the progress as a ring around the tile.
@@ -42,7 +42,7 @@ Tests: triggers at 2 s and not before; leaving at 1 s then waiting 1 s gives pro
 
 - `active: Game | null`, starting as `null` (Launcher).
 - On launch: call `say(game.title)`, then `game.start()`.
-- While a Game runs, draw the Home tile on top of it: bottom-left corner, side `0.18 * UNIT`, a 🏠 emoji at 60 % opacity, with a `Dwell(3, true)` ring. When it triggers: `active.stop()`, `active = null`. Create a fresh Home tile Dwell at every launch.
+- While a Game runs, draw the Home tile on top of it: bottom-left corner, side `0.22 * UNIT`, a 🏠 emoji at 60 % opacity, with a `Dwell(3, true)` ring. When it triggers: `active.stop()`, `active = null`. Create a fresh Home tile Dwell at every launch.
 - `Esc` (when not calibrating) also returns to the Launcher.
 - **Soft transition:** switching in either direction fades through black over 0.6 s using `globalAlpha`. No flashes, no instant cuts.
 

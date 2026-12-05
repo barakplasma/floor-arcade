@@ -1,6 +1,6 @@
 # Task 05: Offline proof and docs
 
-Read `docs/tasks/README.md` and `GLOSSARY.md` first. Tasks 02, 03 and 04 must be merged.
+Read `docs/tasks/README.md` and `GLOSSARY.md` first. Tasks 02, 03, 04 and 06 must be merged.
 
 ## Goal
 
@@ -30,7 +30,9 @@ Prove the built arcade makes no network request outside its own origin, put the 
 Rewrite for FloorArcade, keeping the existing sections that still apply (What you need, Set up, Tips, Safety) and their wording where it is still true. Change:
 
 - Title and intro: an arcade of floor games for ages 0–5; PR 1 contains the Aquarium, more games to come.
-- Run it: `npm install`, `npm run dev`; for offline use `npm run build` then serve `dist/` with any static server. Internet is needed once, for `npm install` and the model download.
+- Run it: first the hosted copy on GitHub Pages (give the URL pattern `https://<user>.github.io/floor-arcade/`), which works on a laptop, Chromebook or Android phone. Then local: `npm install`, `npm run dev`; for fully offline use `npm run build` and serve `dist/` with any static server.
+- New short section "One phone, no laptop": phone on the tripod beside the projector, rear camera at the Floor, USB-C to HDMI into the projector; ⚙ shows and hides the panel. Say plainly that this path is untested on real hardware.
+- In "Set up": put camera and projector side by side on one tripod, angled down. A table also works but throws a long, stretched picture; use the projector's own keystone correction to square it before calibrating.
 - Remove the line saying the hand tracker downloads from Google's CDN at runtime.
 - New short section "Playing": stand or rest a hand on a tile for 2 s to start; the 🏠 corner for 3 s to go back; **Children** setting (1 or 2).
 - New short section "Feet": the camera must see whole bodies, so mount it high and angled rather than straight down; hands held above the floor are ignored on purpose.

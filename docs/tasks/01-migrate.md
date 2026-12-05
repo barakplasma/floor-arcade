@@ -24,6 +24,7 @@ Line numbers refer to `index.html` as it is before this task.
 | `src/games/aquarium.ts` | fish, water, caustics, shadows, motes, bubbles, ripples, splash and nibble sounds; exports one `Game` object | 232–594, 766–818 |
 | `src/main.ts` | canvas sizing, frame loop, keys | 130–142, 758–833 |
 | `scripts/smoke.mjs` | browser check, see below | new |
+| `.github/workflows/ci.yml` | exact content below | new |
 
 Edit `index.html`: keep lines 1–100 (markup and CSS), change the title and heading to "FloorArcade", and replace the inline script with `<script type="module" src="/src/main.ts"></script>`. Wrap the "Fish" and "Slap detection" panel sections in `<div id="game-aquarium">`.
 
@@ -48,6 +49,49 @@ A Node script using the globally installed `playwright` (do not add it to `packa
 3. Wait 1 s, read the canvas pixels, and assert the canvas is not a single flat colour.
 4. Move the mouse across the canvas, click the centre, wait 300 ms, and assert the pixels near the centre changed from before the click.
 5. Exit 0 only if every assertion passed and no errors were collected. Always stop the preview server.
+
+## `.github/workflows/ci.yml`
+
+Create it with exactly this content. `package.json`'s `test` script must become `vitest run --passWithNoTests`, because this task adds no unit tests.
+
+```yaml
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
 
 ## Not in this task
 

@@ -11,12 +11,13 @@ flowchart LR
   T1[01 Migrate] --> T2[02 Test the core]
   T1 --> T3[03 Feet and floor rule]
   T1 --> T4[04 Launcher and Home tile]
+  T3 --> T6[06 Touch and phone]
+  T4 --> T6
   T2 --> T5[05 Offline proof and docs]
-  T3 --> T5
-  T4 --> T5
+  T6 --> T5
 ```
 
-Task 01 runs alone. Tasks 02, 03 and 04 run in parallel, each in its own git worktree. Task 05 runs last, after the three are merged.
+Task 01 runs alone. Tasks 02, 03 and 04 run in parallel, each in its own git worktree. Task 06 runs after 03 and 04 are merged. Task 05 runs last.
 
 ## Rules for every task
 
@@ -57,6 +58,13 @@ export interface Game {
 }
 ```
 
+## Target setup
+
+- **Floor:** light grey matte tile, projected on directly. About 1.4 × 0.8 m (a Magcubic HY320, throw ratio about 1.1:1, from about 1.5 m). Size everything as a fraction of the Floor.
+- **Mount:** camera and projector side by side on one tripod, both angled down at the Floor.
+- **Devices:** a laptop with a USB webcam, or a single Android phone acting as camera, computer and video source.
+- **Hosting:** GitHub Pages, built by `.github/workflows/ci.yml` (created in task 01). Camera access needs HTTPS or localhost.
+
 ## Cannot be checked by an agent
 
-A real projector, a real camera angle and real children. Those need a floor test by the owner after PR 1.
+A real projector, a real camera angle, a real phone driving the projector, and real children. Those need a floor test by the owner after PR 1.
