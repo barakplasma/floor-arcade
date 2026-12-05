@@ -1,9 +1,9 @@
-import { $, stage, ctx, view, setStatus } from './settings';
+import { $, S, stage, ctx, view, setStatus, video } from './settings';
 import { say } from './audio';
 import { Dwell } from './dwell';
 import { frame as launcherFrame, ring, inRect } from './launcher';
 import { calibrating, startCalibration, endCalibration, drawCalibrationTargets } from './calibration';
-import { contactsNow, detect, drawPreview } from './tracking';
+import { contactsNow, detect, drawPreview, drawTestView } from './tracking';
 import type { Game } from './game';
 import { aquarium, spreadFish } from './games/aquarium';
 
@@ -56,6 +56,8 @@ function frame(now: number) {
     const g = launcherFrame(ctx, dt, now / 1000, contacts, games);
     if (g && !busy) switchTo(g);
   }
+
+  if (S.testView && video.readyState >= 2) drawTestView(ctx, contacts, now);
 
   if (pending) {
     fadeT += dt;

@@ -1,5 +1,6 @@
 import { $, S, save, setStatus, view, ctx, preview, video } from './settings';
-import { solveHomography } from './pure';
+import { solveHomography, coverFit } from './pure';
+import { selfFacing } from './tracking';
 
 export { solveHomography };
 let Hmat: number[] | null = null;
@@ -14,6 +15,10 @@ rebuildHomography();
 // normalized camera coords -> Floor px
 export function camToScreen(cx: number, cy: number): [number, number] {
   const { W, H } = view;
+  if (S.testView && video.videoWidth) { // Calibration ignored: map into the picture as drawn by drawTestView
+    const f = coverFit(video.videoWidth, video.videoHeight, W, H);
+    return [f.x + (selfFacing() ? 1 - cx : cx) * f.w, f.y + cy * f.h];
+  }
   if (Hmat) {
     const h = Hmat, d = h[6] * cx + h[7] * cy + h[8];
     return [((h[0] * cx + h[1] * cy + h[2]) / d) * W, ((h[3] * cx + h[4] * cy + h[5]) / d) * H];
