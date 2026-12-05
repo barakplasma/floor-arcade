@@ -36,7 +36,8 @@ Edit `index.html`: keep lines 1–100 (markup and CSS), change the title and hea
    `associate<T extends { cx: number; cy: number }>(tracks: T[], dets: { cx: number; cy: number }[], maxDist: number): (T | null)[]` — one entry per detection, `null` meaning "start a new track", no track used twice.
 5. **Game seam.** `main.ts` holds `const games: Game[] = [aquarium]` and `let active: Game = games[0]`, calls `active.start()` once and `active.frame(...)` every frame. Calibration drawing stays in the platform, as now.
 6. **Settings key.** Store under `floorArcade`. On first load, if `floorArcade` is absent, read `tummyAquarium` so an existing Calibration survives.
-7. **Fix in passing:** `updateTracks` declares `vw`/`vh` twice (lines 614 and 634). Keep one.
+7. **Contact glow is platform code.** Move the "light under hand" drawing (lines 770–776, without the bubble line 777, which stays in the Aquarium) into an exported `drawContactGlow(c, contacts)` in `src/tracking.ts`, still gated by `S.handGlow`. The Aquarium calls it right after drawing the water. The glow is not decoration only: it lights the skin so the camera can see it on a dark floor, so every view must draw it.
+8. **Fix in passing:** `updateTracks` declares `vw`/`vh` twice (lines 614 and 634). Keep one.
 
 ## `scripts/smoke.mjs`
 

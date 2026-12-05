@@ -34,6 +34,8 @@ Rewrite for FloorArcade, keeping the existing sections that still apply (What yo
 - Remove the line saying the hand tracker downloads from Google's CDN at runtime.
 - New short section "Playing": stand or rest a hand on a tile for 2 s to start; the 🏠 corner for 3 s to go back; **Children** setting (1 or 2).
 - New short section "Feet": the camera must see whole bodies, so mount it high and angled rather than straight down; hands held above the floor are ignored on purpose.
+- In "What you need": a dark foam play mat is reported to work as well as a white blanket, as long as *Light under hand* stays on. Word it as reported, not tested.
+- In "Tips": a wide-angle external webcam mounted near the projector keeps all four Calibration corners and whole bodies in view.
 - Link `GLOSSARY.md`.
 
 ## Not in this task

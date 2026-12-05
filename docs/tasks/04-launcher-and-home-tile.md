@@ -33,6 +33,8 @@ Tests: triggers at 2 s and not before; leaving at 1 s then waiting 1 s gives pro
 ## Launcher (`src/launcher.ts`)
 
 - Draws a dark, softly glowing background and one tile per entry of `games`, centred in a row. Tile side is `0.3 * UNIT`, rounded corners, the game's `icon` emoji large in the middle and its `title` under it.
+- Colours: bright, saturated tiles on a near-black background. The Floor is often a dark foam play mat, where pale or low-contrast shapes disappear.
+- Call `drawContactGlow(c, contacts)` (from `src/tracking.ts`) after the background and before the tiles. Without it, hands on the dark Launcher are hard for the camera to see.
 - Each tile owns a `Dwell(2)`. A tile is "inside" when any Contact's centre is within the tile. Draw the progress as a ring around the tile.
 - Exports `frame(c, dt, t, contacts): Game | null`, returning the Game to launch on the frame its Dwell triggers.
 
