@@ -3,6 +3,7 @@ import type { Contact } from '../tracking';
 import { drawContactGlow } from '../tracking';
 import { S, ctx, view, $ } from '../settings';
 import { bloop } from '../audio';
+import icon from '../assets/aquarium.webp';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -442,7 +443,7 @@ const onFishCount = () => syncFishCount();
 export const aquarium: Game = {
   id: 'aquarium',
   title: 'Aquarium',
-  icon: '🐠',
+  icon,
   start() { syncFishCount(); $('fishCount').addEventListener('input', onFishCount); },
   stop() { $('fishCount').removeEventListener('input', onFishCount); },
   frame,

@@ -21,8 +21,18 @@ try {
     if (i > 50) throw new Error('preview server did not start');
     await new Promise(r => setTimeout(r, 200));
   }
-  browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  // Offline proof: abort and record every request that leaves localhost (data: and blob: are not external).
+  const external = [];
+  const recordExternal = async ctx => ctx.route('**/*', route => {
+    const u = new globalThis.URL(route.request().url());
+    if (u.protocol === 'data:' || u.protocol === 'blob:' || u.hostname === 'localhost') return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await recordExternal(desktop);
+  const page = await desktop.newPage();
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -83,10 +93,29 @@ try {
   await page.waitForTimeout(900);
   if ((await active()) !== null) fail('Esc did not return to the Launcher');
 
+  // Camera, hand tracker and frame time, inside the running Aquarium.
+  await launchAquarium();
+  await page.keyboard.press('h'); // show the panel again; the Start camera button is inside it
+  await page.click('#startBtn');
+  const status = page.locator('#status');
+  await page.waitForFunction(() => /^(Tracking hands|Camera or hand tracker failed)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+  const text = await status.textContent();
+  if (!text.startsWith('Tracking hands')) fail('camera start: ' + text);
+  const ft = await page.evaluate(() => new Promise(done => {
+    const ts = [];
+    const tick = t => { ts.push(t); if (t - ts[0] < 10000) requestAnimationFrame(tick); else {
+      const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b);
+      done({ median: d[Math.floor(d.length * 0.5)], p95: d[Math.floor(d.length * 0.95)], n: d.length });
+    } };
+    requestAnimationFrame(tick);
+  }));
+  console.log(`frame time over ${ft.n} frames: median ${ft.median.toFixed(1)} ms, p95 ${ft.p95.toFixed(1)} ms`);
+
   for (const e of errors) fail(e);
 
   // ---- Phone pass: Pixel 7 emulation, touch only ----
   const phone = await browser.newContext({ ...devices['Pixel 7'] });
+  await recordExternal(phone);
   const pp = await phone.newPage();
   const perrors = [];
   pp.on('console', m => { if (m.type() === 'error') perrors.push('phone console: ' + m.text()); });
@@ -113,6 +142,8 @@ try {
   await pp.waitForTimeout(900);
   if ((await pp.evaluate(() => window.__activeGame)) !== null) fail('phone: Back to Launcher did not return to the Launcher');
   for (const e of perrors) fail(e);
+  console.log('external requests:', JSON.stringify(external));
+  if (external.length) fail('external requests: ' + external.join(', '));
 } catch (e) {
   fail(e.stack || String(e));
 } finally {

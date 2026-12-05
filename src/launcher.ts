@@ -5,6 +5,7 @@ import type { Game } from './game';
 
 const COLORS = ['#ff4fa3', '#22d3ee', '#ffd23f', '#7cff6b', '#b46bff', '#ff8a3d'];
 const dwells = new Map<Game, Dwell>();
+const icons = new Map<Game, HTMLImageElement>();
 
 // Progress ring around a tile, sweeping clockwise.
 export function ring(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, p: number, color: string) {
@@ -35,9 +36,13 @@ export function frame(c: CanvasRenderingContext2D, dt: number, _t: number, conta
     let d = dwells.get(g); if (!d) dwells.set(g, d = new Dwell(2));
     if (d.update(dt, inRect(contacts, x, y, side, side))) launch = g;
     c.fillStyle = color; c.beginPath(); c.roundRect(x, y, side, side, side * 0.18); c.fill();
+    let img = icons.get(g); if (!img) { img = new Image(); img.src = g.icon; icons.set(g, img); }
+    if (img.complete && img.naturalWidth) {
+      c.save(); c.beginPath(); c.roundRect(x, y, side, side, side * 0.18); c.clip();
+      c.drawImage(img, x, y, side, side); c.restore();
+    }
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `${side * 0.5}px sans-serif`; c.fillStyle = '#000'; c.fillText(g.icon, x + side / 2, y + side * 0.45);
-    c.font = `bold ${side * 0.1}px sans-serif`; c.fillStyle = '#05060b'; c.fillText(g.title, x + side / 2, y + side * 0.86);
+    c.font = `bold ${side * 0.1}px sans-serif`; c.fillStyle = '#fff'; c.fillText(g.title, x + side / 2, y + side * 0.86);
     ring(c, x, y, side, side, d.progress, '#fff');
   });
   return launch;
