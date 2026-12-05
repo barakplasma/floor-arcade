@@ -5,6 +5,7 @@ export const DEFAULTS = {
   bgGlow: 0.55, handGlow: true, showDots: false, volume: 0.5, mirror: true,
   calib: null as Calib | null, // cam: 4 normalized camera points, proj: 4 normalized Floor points
   cameraId: '',
+  playerCapacity: 2,
 };
 export type Settings = typeof DEFAULTS;
 
@@ -34,4 +35,8 @@ for (const key of ['fishCount', 'fishSize', 'reach', 'speed', 'slapThresh', 'bgG
 for (const key of ['handGlow', 'showDots', 'mirror'] as const) {
   const el = $(key) as HTMLInputElement; el.checked = S[key];
   el.addEventListener('change', () => { S[key] = el.checked; save(); });
+}
+{
+  const el = $('playerCapacity') as HTMLSelectElement; el.value = String(S.playerCapacity);
+  el.addEventListener('change', () => { S.playerCapacity = parseInt(el.value, 10); save(); });
 }
