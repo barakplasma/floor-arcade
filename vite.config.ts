@@ -1,3 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
-export default defineConfig({ base: './' });
+// test.dir keeps vitest out of .claude/worktrees, where agents keep unfinished copies of the repo
+export default defineConfig({ base: './', test: { dir: 'src' } });
