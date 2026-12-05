@@ -38,8 +38,10 @@ export function frame(c: CanvasRenderingContext2D, dt: number, _t: number, conta
     c.fillStyle = color; c.beginPath(); c.roundRect(x, y, side, side, side * 0.18); c.fill();
     let img = icons.get(g); if (!img) { img = new Image(); img.src = g.icon; icons.set(g, img); }
     if (img.complete && img.naturalWidth) {
-      c.save(); c.beginPath(); c.roundRect(x, y, side, side, side * 0.18); c.clip();
-      c.drawImage(img, x, y, side, side); c.restore();
+      // inset, so the bright tile colour frames a dark picture and the tile still stands out on the Floor
+      const m = side * 0.06;
+      c.save(); c.beginPath(); c.roundRect(x + m, y + m, side - 2 * m, side - 2 * m, side * 0.14); c.clip();
+      c.drawImage(img, x + m, y + m, side - 2 * m, side - 2 * m); c.restore();
     }
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = `bold ${side * 0.1}px sans-serif`; c.fillStyle = '#fff'; c.fillText(g.title, x + side / 2, y + side * 0.86);

@@ -2,7 +2,7 @@
 
 An arcade of floor games for ages 0–5. A projector puts a game on the floor, a camera watches small hands and feet, and the children play by touching and stomping. This is a fork of [sistillisteph/tummy-time-aquarium](https://github.com/sistillisteph/tummy-time-aquarium). The first game, the Aquarium, is that project ported: fish swim to a reaching hand and scatter with a splash when it slaps the floor.
 
-PR 1 contains the Aquarium; more games are to come.
+So far it contains the Aquarium; more games are to come.
 
 🎥 **See the original in action:** [watch the Instagram reel](https://www.instagram.com/reel/DfgbFkXxLg8/)
 
@@ -13,7 +13,7 @@ Terms used here (Floor, Contact, Strike, Dwell, Launcher, Home tile, Calibration
 - A projector and a camera: a laptop with a USB webcam, a Chromebook, or a single Android phone (see "One phone, no laptop")
 - A light, hard floor with a matte finish, such as pale tile, projected on directly. This is the floor the project is made for. A plain white blanket or sheet on any floor is the second choice. A dark foam play mat is reported to work too, as long as *Light under hand* stays on; this is reported, not tested here.
 - A dim room, with a little soft light on so the camera can still see hands and feet
-- No internet while playing: the built app runs from local files and makes no requests to other sites (the build checks this)
+- No internet while playing: the built app runs from local files and makes no requests to other sites (the browser check in `scripts/smoke.mjs` confirms this)
 
 ## Run it
 
@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints (localhost works for the camera). For fully offline use, run `npm run build` and serve the `dist/` folder with any static server.
+Open the address it prints (localhost works for the camera). Internet is needed once, for `npm install` and the tracking-model download on the first run. For fully offline use, run `npm run build` and serve the `dist/` folder with any static server.
 
 Drag the window onto the projector, press **F** for fullscreen, then **Start camera**.
 
