@@ -4,6 +4,7 @@ import { Dwell } from './dwell';
 import { frame as launcherFrame, ring, inRect } from './launcher';
 import { calibrating, startCalibration, endCalibration, drawCalibrationTargets } from './calibration';
 import { contactsNow, detect, drawPreview, drawTestView } from './tracking';
+import { log, tag } from './report';
 import type { Game } from './game';
 import { aquarium, spreadFish } from './games/aquarium';
 
@@ -33,6 +34,8 @@ function swap(to: Game | null) {
   active = to;
   if (to) { say(to.title); to.start(); homeDwell = new Dwell(3, true); }
   publish();
+  if (to) log('game launched', { id: to.id }); else log('back to launcher');
+  tag('game', to ? to.id : 'launcher');
 }
 
 // ---------- Main loop ----------
@@ -80,7 +83,7 @@ $('gear').addEventListener('click', togglePanel);
 $('fsBtn').addEventListener('click', toggleFullscreen);
 $('backBtn').addEventListener('click', backToLauncher);
 window.addEventListener('keydown', e => {
-  if ((e.target as HTMLElement).tagName === 'SELECT') return;
+  if ((e.target as HTMLElement).tagName === 'SELECT' || (e.target as HTMLElement).tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (k === 'h') togglePanel();
   else if (k === 'f') toggleFullscreen();

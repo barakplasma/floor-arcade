@@ -1,6 +1,7 @@
 import { $, S, save, setStatus, view, ctx, preview, video } from './settings';
 import { solveHomography, coverFit } from './pure';
 import { selfFacing } from './tracking';
+import { log } from './report';
 
 export { solveHomography };
 let Hmat: number[] | null = null;
@@ -50,6 +51,7 @@ preview.addEventListener('click', e => {
   const cal = { cam: calClicks, proj: CAL_PROJ };
   if (!solveHomography(cal.cam, cal.proj)) { setStatus('Those points didn\'t work. Try again (C).', true); endCalibration(); return; }
   S.calib = cal; save(); rebuildHomography(); endCalibration();
+  log('calibrated');
   setStatus('Calibrated! Wave your hand over the water to check.');
 });
 $('calBtn').addEventListener('click', () => calibrating ? endCalibration() : startCalibration());

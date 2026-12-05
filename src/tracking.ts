@@ -3,6 +3,7 @@ import { $, S, save, setStatus, view, stage, preview, pctx, video } from './sett
 import { audio } from './audio';
 import { associate, coverFit } from './pure';
 import { floorDetections } from './floor-rule';
+import { log, tag, failure, timed, summary, cameraStarted } from './report';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
 export type Contact = {
@@ -168,6 +169,7 @@ stage.addEventListener('pointerleave', () => { mouseHand = null; });
 stage.addEventListener('pointerup', e => { if (e.pointerType === 'touch') mouseHand = null; });
 
 // ---------- Camera + MediaPipe ----------
+let lastTimed = 0;
 let landmarker: HandLandmarker | null = null, poseLandmarker: PoseLandmarker | null = null, lastVideoTime = -1, runPose = false;
 
 async function loadLandmarker() {
@@ -179,14 +181,16 @@ async function loadLandmarker() {
     minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35,
   });
   try { landmarker = await HandLandmarker.createFromOptions(files, opts('GPU')); stats.handDelegate = 'GPU'; }
-  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); stats.handDelegate = 'CPU'; }
+  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); stats.handDelegate = 'CPU'; log('hand model fell back to CPU'); }
+  tag('handDelegate', stats.handDelegate);
   const popts = (delegate: 'GPU' | 'CPU') => ({
     baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
     runningMode: 'VIDEO' as const, numPoses: S.playerCapacity,
   });
   // Feet are optional: if the body tracker cannot load, hands still work
   try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); stats.poseDelegate = 'GPU'; }
-  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); stats.poseDelegate = 'CPU'; } catch (e) { console.warn('Body tracker unavailable', e); } }
+  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); stats.poseDelegate = 'CPU'; log('body model fell back to CPU'); } catch (e) { console.warn('Body tracker unavailable', e); log('body tracker unavailable'); } }
+  tag('poseDelegate', stats.poseDelegate);
 }
 $('playerCapacity').addEventListener('change', () => {
   landmarker?.setOptions({ numHands: 2 * S.playerCapacity });
@@ -212,25 +216,29 @@ async function startCamera() {
     const vc: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 } };
     if (S.cameraId) vc.deviceId = { exact: S.cameraId }; else vc.facingMode = { ideal: 'environment' };
     let stream: MediaStream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
+    try { stream = await timed('start camera', () => navigator.mediaDevices.getUserMedia({ video: vc, audio: false })); }
     catch { delete vc.deviceId; delete vc.facingMode; stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
     video.srcObject = stream; await video.play();
     facing = stream.getVideoTracks()[0].getSettings().facingMode;
+    tag('facing', facing ?? 'unknown');
     const { handDelegate, poseDelegate } = stats; // models stay loaded across a camera restart
     Object.assign(stats, { startedAt: performance.now(), handFrames: 0, handFramesFound: 0, poseFrames: 0, poseFramesFound: 0, footFrames: 0, detectMs: [], handDelegate, poseDelegate });
     stats.strikes = { hand: 0, foot: 0 };
+    cameraStarted();
     keepAwake();
     await listCameras();
     const id = stream.getVideoTracks()[0].getSettings().deviceId; if (id) ($('cameraSel') as HTMLSelectElement).value = id;
     preview.height = Math.round(preview.width * video.videoHeight / video.videoWidth);
-    if (!landmarker) await loadLandmarker();
+    if (!landmarker) await timed('load trackers', loadLandmarker);
     btn.textContent = 'Restart camera';
     setStatus(S.calib ? 'Tracking hands. Press H to hide this panel.' : 'Tracking hands. Next: Calibrate (C) so fish line up with the floor.');
   } catch (err) {
     console.error(err);
+    failure(err, 'startCamera');
     setStatus('Camera or hand tracker failed: ' + ((err as Error).message || err), true);
   } finally { btn.disabled = false; }
 }
+setInterval(() => { if (stats.startedAt) log('tracking', summary()); }, 30000);
 $('startBtn').addEventListener('click', startCamera);
 $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
 
@@ -240,7 +248,8 @@ export function detect(now: number) {
   // one model per video frame: hand, pose, hand, pose
   try {
     const pose = runPose && poseLandmarker, t0 = performance.now();
-    const res = pose ? poseLandmarker!.detectForVideo(video, now) : landmarker.detectForVideo(video, now);
+    const run = () => pose ? poseLandmarker!.detectForVideo(video, now) : landmarker!.detectForVideo(video, now);
+    const res = now - lastTimed > 1000 ? (lastTimed = now, timed(pose ? 'detect pose' : 'detect hand', run)) : run();
     stats.detectMs.push(performance.now() - t0); if (stats.detectMs.length > 300) stats.detectMs.shift();
     if (pose) onPoses(res, now); else onHands(res, now);
   } catch (e) { console.warn(e); }

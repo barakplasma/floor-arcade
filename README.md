@@ -71,6 +71,12 @@ The camera must see whole bodies, so mount it high and angled rather than straig
 - Settings and calibration save automatically.
 - Performance on a Chromebook has not been tested.
 
+## Reporting (optional)
+
+Off until a Rustrak address (a Sentry DSN) is pasted into the panel's Reporting field on that device. Then errors, timings, tracking numbers and notes you type are sent there. Camera and canvas pictures are never sent. No address is stored in the repo or the built site.
+
+For readable stack traces, set four repository secrets: `SENTRY_AUTH_TOKEN`, `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT`. Without them the build still works; source maps are simply not uploaded.
+
 ## Safety
 
 - Nothing heavy over the children. The projector and camera go on a stable tripod, shelf or table off to the side, with legs taped down or weighted. Never hang them above the children.

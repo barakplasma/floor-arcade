@@ -6,6 +6,7 @@ export const DEFAULTS = {
   calib: null as Calib | null, // cam: 4 normalized camera points, proj: 4 normalized Floor points
   cameraId: '',
   playerCapacity: 2,
+  reportDsn: '', // Rustrak address (a Sentry DSN), set on the device only
 };
 export type Settings = typeof DEFAULTS;
 
