@@ -52,7 +52,7 @@ A Node script using the globally installed `playwright` (do not add it to `packa
 
 ## `.github/workflows/ci.yml`
 
-Create it with exactly this content. `package.json`'s `test` script must become `vitest run --passWithNoTests`, because this task adds no unit tests.
+Create it with exactly this content. The action versions were checked on 2026-12-05; `.github/dependabot.yml` (already in the repo) keeps them current, so do not change them. `package.json`'s `test` script must become `vitest run --passWithNoTests`, because this task adds no unit tests.
 
 ```yaml
 name: CI
@@ -66,16 +66,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: lts/*
           cache: npm
       - run: npm ci
       - run: npm run build
       - run: npm test
       - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
   deploy:
@@ -90,7 +90,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 ```
 
 ## Not in this task
