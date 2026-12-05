@@ -9,8 +9,9 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const URL = 'http://localhost:4173/';
-const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--strictPort'], { stdio: 'ignore' });
+const PORT = process.env.PORT || '4173'; // parallel worktrees need different ports
+const URL = `http://localhost:${PORT}/`;
+const server = spawn('npx', ['vite', 'preview', '--port', PORT, '--strictPort'], { stdio: 'ignore' });
 let browser, failed = false;
 const fail = msg => { console.error('FAIL:', msg); failed = true; };
 

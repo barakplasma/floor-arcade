@@ -1,6 +1,7 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { $, S, save, setStatus, view, stage, preview, pctx, video } from './settings';
 import { audio } from './audio';
+import { associate } from './pure';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
 export type Contact = {
@@ -11,18 +12,7 @@ export type Contact = {
   strike: boolean;        // true only on the frame a Strike fires
 };
 
-// Pure: one entry per detection, null = start a new track. Greedy nearest match, no track used twice.
-export function associate<T extends { cx: number; cy: number }>(
-  tracks: T[], dets: { cx: number; cy: number }[], maxDist: number,
-): (T | null)[] {
-  const used = new Set<T>();
-  return dets.map(d => {
-    let best: T | null = null, bd = maxDist;
-    for (const t of tracks) { if (used.has(t)) continue; const dd = Math.hypot(t.cx - d.cx, t.cy - d.cy); if (dd < bd) { bd = dd; best = t; } }
-    if (best) used.add(best);
-    return best;
-  });
-}
+export { associate };
 
 type Track = {
   id: number; cx: number; cy: number; size: number; lm: any; seen: number;
