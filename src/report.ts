@@ -21,7 +21,7 @@ export function summary() {
     footFoundPct: pct(stats.footFrames, stats.poseFrames),
     handFoundPct: pct(stats.handFramesFound, stats.handFrames),
     detectMedianMs: quantile(0.5), detectP95Ms: quantile(0.95),
-    strikes: stats.strikes,
+    handStrikes: stats.strikes.hand, footStrikes: stats.strikes.foot, // flat: log attributes must be plain values
   };
 }
 
@@ -62,7 +62,7 @@ if (S.reportDsn) {
       sdk.init({
         dsn: S.reportDsn, release: __RELEASE__, dataCollection: { userInfo: false, cookies: false }, // v11 replaced sendDefaultPii
         tracesSampleRate: 1,
-        integrations: [sdk.browserTracingIntegration()], // browserSessionIntegration is already a default in this version
+        integrations: [sdk.browserTracingIntegration({ enableLongTask: false, enableLongAnimationFrame: false })], // long-frame spans off: tracking makes every frame long, which floods the server
       });
       Sentry = sdk;
       $('reportStatus').textContent = 'Reporting on';
