@@ -1,0 +1,42 @@
+export type Calib = { cam: [number, number][]; proj: [number, number][] };
+
+export const DEFAULTS = {
+  fishCount: 9, fishSize: 1, reach: 0.45, speed: 1, slapThresh: 9,
+  bgGlow: 0.55, handGlow: true, showDots: false, volume: 0.5, mirror: true,
+  calib: null as Calib | null, // cam: 4 normalized camera points, proj: 4 normalized Floor points
+  cameraId: '',
+  playerCapacity: 2,
+};
+export type Settings = typeof DEFAULTS;
+
+export const S: Settings = { ...DEFAULTS };
+// Read the old key too, so an existing Calibration survives the rename
+try {
+  const raw = localStorage.getItem('floorArcade') ?? localStorage.getItem('tummyAquarium');
+  Object.assign(S, JSON.parse(raw || '{}'));
+} catch {}
+export const save = () => { try { localStorage.setItem('floorArcade', JSON.stringify(S)); } catch {} };
+
+// Shared DOM handles and Floor size, used by every module
+export const $ = (id: string) => document.getElementById(id)!;
+export const stage = $('stage') as HTMLCanvasElement;
+export const ctx = stage.getContext('2d')!;
+export const preview = $('preview') as HTMLCanvasElement;
+export const pctx = preview.getContext('2d')!;
+export const video = $('video') as HTMLVideoElement;
+export const view = { W: 0, H: 0, DPR: 1, UNIT: 1 }; // UNIT = min(W,H), used to size everything
+
+export function setStatus(msg: string, warn = false) { const s = $('status'); s.textContent = msg; s.classList.toggle('warn', warn); }
+
+for (const key of ['fishCount', 'fishSize', 'reach', 'speed', 'slapThresh', 'bgGlow', 'volume'] as const) {
+  const el = $(key) as HTMLInputElement; el.value = String(S[key]);
+  el.addEventListener('input', () => { S[key] = parseFloat(el.value); save(); });
+}
+for (const key of ['handGlow', 'showDots', 'mirror'] as const) {
+  const el = $(key) as HTMLInputElement; el.checked = S[key];
+  el.addEventListener('change', () => { S[key] = el.checked; save(); });
+}
+{
+  const el = $('playerCapacity') as HTMLSelectElement; el.value = String(S.playerCapacity);
+  el.addEventListener('change', () => { S.playerCapacity = parseInt(el.value, 10); save(); });
+}

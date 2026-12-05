@@ -1,0 +1,154 @@
+// Browser check: serves dist/ with vite preview and drives it in headless Chromium.
+import { spawn, execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+function loadPlaywright() {
+  try { return require('playwright'); } catch {}
+  return require(execSync('npm root -g').toString().trim() + '/playwright'); // global install
+}
+const { chromium, devices } = loadPlaywright();
+
+const PORT = process.env.PORT || '4173'; // parallel worktrees need different ports
+const URL = `http://localhost:${PORT}/`;
+const server = spawn('npx', ['vite', 'preview', '--port', PORT, '--strictPort'], { stdio: 'ignore' });
+let browser, failed = false;
+const fail = msg => { console.error('FAIL:', msg); failed = true; };
+
+try {
+  for (let i = 0; ; i++) {
+    try { if ((await fetch(URL)).ok) break; } catch {}
+    if (i > 50) throw new Error('preview server did not start');
+    await new Promise(r => setTimeout(r, 200));
+  }
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  // Offline proof: abort and record every request that leaves localhost (data: and blob: are not external).
+  const external = [];
+  const recordExternal = async ctx => ctx.route('**/*', route => {
+    const u = new globalThis.URL(route.request().url());
+    if (u.protocol === 'data:' || u.protocol === 'blob:' || u.hostname === 'localhost') return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await recordExternal(desktop);
+  const page = await desktop.newPage();
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  await page.goto(URL);
+  await page.waitForTimeout(1000);
+
+  const pixels = () => page.evaluate(({ x, y, r }) => {
+    const c = document.getElementById('stage');
+    const g = c.getContext('2d');
+    const k = c.width / c.clientWidth;
+    return Array.from(g.getImageData((x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k).data);
+  }, { x: 640, y: 360, r: 60 });
+  const whole = () => page.evaluate(() => {
+    const c = document.getElementById('stage');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length && seen.size < 2; i += 4) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    return seen.size;
+  });
+
+  if ((await whole()) < 2) fail('canvas is a single flat colour');
+
+  const active = () => page.evaluate(() => window.__activeGame);
+  // A still mouse stops counting as a Contact after 1.5 s, so hold by jiggling inside the target.
+  const hold = async (x, y, ms) => {
+    for (let t = 0; t < ms; t += 250) { await page.mouse.move(x + (t % 500 ? 4 : 0), y); await page.waitForTimeout(250); }
+  };
+  const launchAquarium = async () => {
+    await page.mouse.move(100, 100);
+    await page.mouse.move(640, 360, { steps: 10 });
+    await hold(640, 360, 2500);
+    await page.waitForTimeout(500); // fade completes
+  };
+
+  if ((await active()) !== null) fail('page did not open on the Launcher');
+  await launchAquarium();
+  if ((await active()) !== 'aquarium') fail('Dwell on the Aquarium tile did not start it, got ' + (await active()));
+
+  await page.mouse.move(400, 300, { steps: 10 });
+  await page.mouse.move(640, 360, { steps: 10 });
+  const before = await pixels();
+  await page.mouse.click(640, 360);
+  await page.waitForTimeout(300);
+  const after = await pixels();
+  if (before.every((v, i) => v === after[i])) fail('pixels near the centre did not change after the click');
+
+  await page.keyboard.press('h'); // hide the settings panel, which covers the Home tile
+  // Home tile: bottom-left, centre about (101, 619) at 1280x720. Arrive from outside, then Dwell 3 s.
+  await page.mouse.move(400, 400, { steps: 5 });
+  await page.mouse.move(101, 619, { steps: 10 });
+  await hold(101, 619, 3500);
+  await page.waitForTimeout(500);
+  if ((await active()) !== null) fail('Dwell on the Home tile did not return to the Launcher');
+
+  await launchAquarium();
+  if ((await active()) !== 'aquarium') fail('second launch failed');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  if ((await active()) !== null) fail('Esc did not return to the Launcher');
+
+  // Camera, hand tracker and frame time, inside the running Aquarium.
+  await launchAquarium();
+  await page.keyboard.press('h'); // show the panel again; the Start camera button is inside it
+  await page.click('#startBtn');
+  const status = page.locator('#status');
+  await page.waitForFunction(() => /^(Tracking hands|Camera or hand tracker failed)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+  const text = await status.textContent();
+  if (!text.startsWith('Tracking hands')) fail('camera start: ' + text);
+  const ft = await page.evaluate(() => new Promise(done => {
+    const ts = [];
+    const tick = t => { ts.push(t); if (t - ts[0] < 10000) requestAnimationFrame(tick); else {
+      const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b);
+      done({ median: d[Math.floor(d.length * 0.5)], p95: d[Math.floor(d.length * 0.95)], n: d.length });
+    } };
+    requestAnimationFrame(tick);
+  }));
+  console.log(`frame time over ${ft.n} frames: median ${ft.median.toFixed(1)} ms, p95 ${ft.p95.toFixed(1)} ms`);
+
+  for (const e of errors) fail(e);
+
+  // ---- Phone pass: Pixel 7 emulation, touch only ----
+  const phone = await browser.newContext({ ...devices['Pixel 7'] });
+  await recordExternal(phone);
+  const pp = await phone.newPage();
+  const perrors = [];
+  pp.on('console', m => { if (m.type() === 'error') perrors.push('phone console: ' + m.text()); });
+  pp.on('pageerror', e => perrors.push('phone pageerror: ' + e.message));
+  await pp.goto(URL);
+  await pp.waitForTimeout(1000);
+  const clean = () => pp.evaluate(() => document.body.classList.contains('clean'));
+  const edge = await pp.evaluate(() => document.getElementById('panel').getBoundingClientRect().right);
+  if (edge > (await pp.evaluate(() => window.innerWidth))) fail('panel right edge is outside the phone viewport: ' + edge);
+  await pp.tap('#gear');
+  if (!(await clean())) fail('gear tap did not hide the panel');
+  await pp.tap('#gear');
+  if (await clean()) fail('second gear tap did not show the panel');
+  // Launcher tile centre is (50%, 50%): drive it with touch pointer events for 2.5 s.
+  await pp.evaluate(async () => {
+    const c = document.getElementById('stage'), x = innerWidth / 2, y = innerHeight / 2;
+    const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
+    fire('pointerdown', 0);
+    for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }
+  });
+  await pp.waitForTimeout(500);
+  if ((await pp.evaluate(() => window.__activeGame)) !== 'aquarium') fail('phone: Dwell did not start the Aquarium');
+  await pp.tap('#backBtn');
+  await pp.waitForTimeout(900);
+  if ((await pp.evaluate(() => window.__activeGame)) !== null) fail('phone: Back to Launcher did not return to the Launcher');
+  for (const e of perrors) fail(e);
+  console.log('external requests:', JSON.stringify(external));
+  if (external.length) fail('external requests: ' + external.join(', '));
+} catch (e) {
+  fail(e.stack || String(e));
+} finally {
+  await browser?.close();
+  server.kill();
+}
+if (!failed) console.log('smoke: ok');
+process.exit(failed ? 1 : 0);

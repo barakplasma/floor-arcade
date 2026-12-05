@@ -1,48 +1,76 @@
-# Tummy-Time Aquarium
+# FloorArcade
 
-Fish are projected onto a white blanket or the floor in front of your baby. The webcam watches baby's hands with MediaPipe hand tracking: when she reaches out, nearby fish swim over and circle baby's hand. When she slaps the floor, they scatter with a splash of bubbles and a "bloop".
+An arcade of floor games for ages 0–5. A projector puts a game on the floor, a camera watches small hands and feet, and the children play by touching and stomping. This is a fork of [sistillisteph/tummy-time-aquarium](https://github.com/sistillisteph/tummy-time-aquarium). The first game, the Aquarium, is that project ported: fish swim to a reaching hand and scatter with a splash when it slaps the floor.
 
-🎥 **See it in action:** [watch the Instagram reel](https://www.instagram.com/reel/DfgbFkXxLg8/)
+So far it contains the Aquarium; more games are to come.
+
+🎥 **See the original in action:** [watch the Instagram reel](https://www.instagram.com/reel/DfgbFkXxLg8/)
+
+Terms used here (Floor, Contact, Strike, Dwell, Launcher, Home tile, Calibration) are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## What you need
 
-- Laptop with Chrome, a webcam, and a projector (HDMI from the laptop)
-- A plain white blanket or sheet (light floors work too)
-- A dim room, with a little soft light on so the camera can still see baby's hands
-- Internet the first time (the hand tracker downloads from Google's CDN)
+- A projector and a camera: a laptop with a USB webcam, a Chromebook, or a single Android phone (see "One phone, no laptop")
+- A light, hard floor with a matte finish, such as pale tile, projected on directly. This is the floor the project is made for. A plain white blanket or sheet on any floor is the second choice. A dark foam play mat is reported to work too, as long as *Light under hand* stays on; this is reported, not tested here.
+- A dim room, with a little soft light on so the camera can still see hands and feet
+- No internet while playing: the built app runs from local files and makes no requests to other sites (the browser check in `scripts/smoke.mjs` confirms this)
 
 ## Run it
 
+**Hosted:** open `https://<user>.github.io/floor-arcade/` (replace `<user>` with the GitHub account that publishes the project) in Chrome on a laptop, Chromebook or Android phone. Camera access needs HTTPS, which GitHub Pages provides. Publishing happens from the `main` branch only, and the repository owner must set Settings → Pages → Source to "GitHub Actions" once.
+
+**Local:**
+
 ```bash
-cd tummy-time-aquarium
-python3 -m http.server 8001      # Windows: py -m http.server 8001
+npm install
+npm run dev
 ```
 
-Open http://localhost:8001 in Chrome. Drag the window onto the projector, press **F** for fullscreen, then **Start camera**.
+Open the address it prints (localhost works for the camera). Internet is needed once, for `npm install` and the tracking-model download on the first run. For fully offline use, run `npm run build` and serve the `dist/` folder with any static server.
 
-You can try it with no camera: moving the mouse over the water acts like a hand, and clicking makes a splash.
+Drag the window onto the projector, press **F** for fullscreen, then **Start camera**.
+
+You can try it with no camera: the mouse (or a finger on a touch screen) acts as a Contact, and clicking makes a splash.
+
+## One phone, no laptop
+
+Put the phone on the tripod beside the projector with its rear camera facing the Floor, and connect it to the projector with USB-C to HDMI. The ⚙ button shows and hides the settings panel; there are also Fullscreen and Back to Launcher buttons in it. This path is untested on real hardware.
 
 ## Set up (once per room layout)
 
-1. **Aim the projector** at the floor in front of where she'll lie. Mount it high and pointing down, from behind or beside baby, so the beam lands on the blanket and not in baby's eyes.
-2. **Aim the webcam** at the same patch of floor. Higher and more top-down is better. It should see the whole projected area.
-3. **Calibrate:** press **C**. Four numbered coloured dots appear on the floor. In the camera preview, click the centre of dot 1, 2, 3 and then 4. Now the fish line up with real hands on the blanket.
-4. **Test it:** put your hand on the blanket. Fish should come to it. Slap the blanket and they should scatter. Turn on **Show hand dots** to see where the program thinks your hand is.
+1. **Mount** the camera and projector side by side on one tripod, both angled down at the Floor. A table also works but throws a long, stretched picture; use the projector's own keystone correction to square it before calibrating. Keep the tripod stable and off to the side, never above the children.
+2. **Aim the camera** at the same patch of floor. It should see the whole projected area.
+3. **Calibrate:** press **C**. Four numbered coloured dots appear on the floor. In the camera preview, click the centre of dot 1, 2, 3 and then 4. Now the game lines up with real hands and feet on the floor.
+4. **Test it:** put your hand on the floor. Fish should come to it. Slap the floor and they should scatter. Turn on **Show hand dots** to see where the program thinks your hand is.
 5. **Tune the slap:** watch the bar under *Slap detection* as you reach and slap. Put the red line above where gentle reaching gets to and below where a slap gets to.
 6. Press **H** to hide the panel.
 
+## Playing
+
+The Launcher shows one tile per game. Stand or rest a hand on a tile for 2 seconds to start that game. To go back, stay on the 🏠 corner for 3 seconds; it only counts for a Contact that arrives after the corner has been empty for a second. Esc also returns to the Launcher. The **Children** setting (1 or 2) is how many children the tracker looks for at once.
+
+Keys: **H** hide panel, **F** fullscreen, **C** calibrate, **Esc** cancel or go back.
+
+## Feet
+
+The camera must see whole bodies, so mount it high and angled rather than straight down. Hands held above the floor (above knee height) are ignored on purpose. Foot tracking and footstep Strikes have not been tested with real children yet.
+
 ## Tips
 
-- **Hands not detected?** Add a bit of soft room light. The hand tracker needs to see skin and fingers. *Light under hand* (on by default) also shines a warm glow on baby's hand, which helps.
-- MediaPipe is trained mostly on adult hands. Baby hands usually work, but tracking is better when the camera is closer (around 1–1.5 m) and sees baby's hand from above.
+- **Hands not detected?** Add a bit of soft room light. The hand tracker needs to see skin and fingers. *Light under hand* (on by default) also shines a warm glow on the hand, which helps.
+- The tracker is trained mostly on adult hands. Small hands usually work, but tracking is better when the camera is closer (around 1–1.5 m) and sees the hand from above.
 - **Fish scatter too easily?** Raise *Slap threshold*. **Slaps are ignored?** Lower it.
 - **Fish don't come close enough?** Raise *Reach distance*.
+- On tile, glare from the projector can bounce straight into the camera. If tracking drops in one bright patch, move the camera off the mirror angle.
+- A wide-angle external webcam mounted near the projector keeps all four Calibration corners and whole bodies in view.
 - If you move the camera or projector, recalibrate (C).
 - Settings and calibration save automatically.
+- Performance on a Chromebook has not been tested.
 
 ## Safety
 
-- Nothing heavy over baby. The projector and camera go on a stable shelf, table or tripod off to the side or behind baby, with legs taped down or weighted. Never hang them above baby.
-- The projector beam should never shine into baby's eyes. Lower the brightness if it's very bright.
+- Nothing heavy over the children. The projector and camera go on a stable tripod, shelf or table off to the side, with legs taped down or weighted. Never hang them above the children.
+- The projector beam should never shine into anyone's eyes. Lower the brightness if it's very bright.
+- Running and stomping games on a hard floor need bare feet or grip socks, never ordinary socks.
 - Cords taped down and out of reach.
 - Short sessions, always supervised.

@@ -1,0 +1,251 @@
+import { FilesetResolver, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { $, S, save, setStatus, view, stage, preview, pctx, video } from './settings';
+import { audio } from './audio';
+import { associate } from './pure';
+import { floorDetections } from './floor-rule';
+import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
+
+export type Contact = {
+  id: number;
+  kind: 'hand' | 'foot' | 'mouse';
+  x: number; y: number;   // Floor position, CSS pixels
+  r: number;              // radius, CSS pixels
+  strike: boolean;        // true only on the frame a Strike fires
+};
+
+export { associate };
+
+// Foot Strike (a footstep landing): ankle speed in shin-lengths per second. Both numbers are guesses: tune them on a real floor.
+const FOOT_FAST = 3, FOOT_SLOW = 1;
+
+type Track = {
+  kind: 'hand' | 'foot'; fastAt: number;
+  id: number; cx: number; cy: number; size: number; lm: any; seen: number;
+  hist: { t: number; x: number; y: number; s: number }[];
+  energy: number; cooldown: number; x: number; y: number; r: number; fresh: boolean; strike: boolean;
+};
+type MouseHand = { id: number; x: number; y: number; r: number; seen: number; strike: boolean };
+
+let tracks: Track[] = [];            // camera hand tracks
+let mouseHand: MouseHand | null = null; // mouse test hand
+let nextId = 1;                      // track ids; the mouse is 0
+let meterLevel = 0;
+
+// Each Contact's strike flag is read once, then cleared, so it is true for exactly one frame.
+export function contactsNow(now: number): Contact[] {
+  const list: Contact[] = tracks.filter(t => now - t.seen < 250).map(t => {
+    const c: Contact = { id: t.id, kind: t.kind, x: t.x, y: t.y, r: t.r, strike: t.strike };
+    t.strike = false; return c;
+  });
+  if (mouseHand) { // stays until the pointer leaves, so a still mouse can Dwell
+    list.push({ id: mouseHand.id, kind: 'mouse', x: mouseHand.x, y: mouseHand.y, r: mouseHand.r, strike: mouseHand.strike });
+    mouseHand.strike = false;
+  }
+  return list;
+}
+
+// Soft light under each Contact: looks magical and also lights the skin so the camera sees it on a dark floor
+export function drawContactGlow(c: CanvasRenderingContext2D, contacts: Contact[]) {
+  if (!S.handGlow) return;
+  for (const h of contacts) {
+    const r = Math.max(h.r * 2.2, view.UNIT * 0.1);
+    const g = c.createRadialGradient(h.x, h.y, 0, h.x, h.y, r);
+    g.addColorStop(0, 'rgba(255,240,200,0.35)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(h.x, h.y, r, 0, Math.PI * 2); c.fill();
+  }
+}
+
+type Det = { cx: number; cy: number; size: number; lm: any; r: number };
+
+// Hand and foot tracks live in one list; each kind is matched only against its own kind.
+function updateTracks(kind: 'hand' | 'foot', dets: Det[], now: number) {
+  const matched = associate(tracks.filter(t => t.kind === kind), dets, 0.25);
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  dets.forEach((d, i) => {
+    let best = matched[i];
+    if (!best) {
+      best = { kind, fastAt: -Infinity, id: nextId++, hist: [], energy: 0, cooldown: 0, x: 0, y: 0, r: 0, fresh: true, strike: false, cx: d.cx, cy: d.cy, size: d.size, lm: d.lm, seen: now };
+      tracks.push(best);
+    }
+    Object.assign(best, { cx: d.cx, cy: d.cy, size: d.size, lm: d.lm, seen: now });
+
+    // Floor position (smoothed)
+    const [sx, sy] = camToScreen(d.cx, d.cy);
+    if (best.fresh) { best.x = sx; best.y = sy; best.r = d.r; best.fresh = false; }
+    else { best.x += (sx - best.x) * 0.5; best.y += (sy - best.y) * 0.5; best.r += (d.r - best.r) * 0.3; }
+
+    // energy: speed in hand-lengths (or shin-lengths) per second; hands also count how fast they grow/shrink (moving toward/away from camera)
+    best.hist.push({ t: now, x: d.cx * vw, y: d.cy * vh, s: d.size });
+    while (best.hist.length > 2 && now - best.hist[0].t > 120) best.hist.shift();
+    const a = best.hist[0], b = best.hist[best.hist.length - 1], dt = (b.t - a.t) / 1000;
+    if (dt > 0.03 && a.s > 2 && b.s > 2) {
+      const planar = Math.hypot(b.x - a.x, b.y - a.y) / ((a.s + b.s) / 2) / dt;
+      const depth = kind === 'hand' ? Math.abs(Math.log(b.s / a.s)) / dt : 0;
+      best.energy = planar + 4 * depth;
+    } else best.energy = 0;
+
+    if (kind === 'hand') {
+      if (best.energy > S.slapThresh && now > best.cooldown) {
+        best.cooldown = now + 600;
+        best.strike = true;
+      }
+    } else {
+      // footstep: was fast within the last 200 ms, now slow
+      if (best.energy > FOOT_FAST) best.fastAt = now;
+      if (best.energy < FOOT_SLOW && now - best.fastAt < 200 && now > best.cooldown) {
+        best.cooldown = now + 400; best.fastAt = -Infinity;
+        best.strike = true;
+      }
+    }
+  });
+  tracks = tracks.filter(t => now - t.seen < 400);
+  const e = Math.max(0, ...tracks.filter(t => t.kind === 'hand').map(t => t.energy || 0));
+  meterLevel = Math.max(e, meterLevel * 0.85);
+}
+
+// Camera hand/pose results -> tracks. Only the model that just ran updates its own tracks.
+let handDets: Det[] = [], poses: any[][] = [];
+function onHands(results: any, now: number) {
+  const { UNIT } = view;
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  handDets = [];
+  for (const lm of results.landmarks || []) {
+    // palm centre = mean of wrist + 4 knuckles; size = wrist to middle knuckle
+    let cx = 0, cy = 0; for (const i of [0, 5, 9, 13, 17]) { cx += lm[i].x; cy += lm[i].y; } cx /= 5; cy /= 5;
+    const size = Math.hypot((lm[9].x - lm[0].x) * vw, (lm[9].y - lm[0].y) * vh);
+    const [ex, ey] = camToScreen(lm[9].x, lm[9].y), [wx, wy] = camToScreen(lm[0].x, lm[0].y);
+    handDets.push({ cx, cy, size, lm, r: Math.max(UNIT * 0.04, Math.hypot(ex - wx, ey - wy) * 1.1) });
+  }
+  const keep = floorDetections(handDets, poses).filter(d => d.kind === 'hand');
+  updateTracks('hand', keep.map(k => handDets.find(h => h.cx === k.cx && h.cy === k.cy)!), now);
+}
+function onPoses(results: any, now: number) {
+  poses = results.landmarks || [];
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const feet: Det[] = floorDetections([], poses).filter(d => d.kind === 'foot').map(d => {
+    // shin = knee to ankle of the same leg, in video pixels; the ankle is found again by its exact coordinates
+    let size = 0;
+    for (const body of poses) for (const [k, a] of [[25, 27], [26, 28]]) {
+      if (body[a].x === d.cx && body[a].y === d.cy) size = Math.hypot((body[k].x - body[a].x) * vw, (body[k].y - body[a].y) * vh);
+    }
+    return { cx: d.cx, cy: d.cy, size, lm: null, r: view.UNIT * 0.05 };
+  });
+  updateTracks('foot', feet, now);
+}
+
+// Mouse test: move = hand, click = Strike
+stage.addEventListener('pointermove', e => {
+  const now = performance.now();
+  if (!mouseHand) mouseHand = { id: 0, x: e.clientX, y: e.clientY, r: view.UNIT * 0.06, seen: now, strike: false };
+  mouseHand.x = e.clientX; mouseHand.y = e.clientY; mouseHand.seen = now;
+});
+stage.addEventListener('pointerdown', e => {
+  audio();
+  const now = performance.now();
+  if (!mouseHand) mouseHand = { id: 0, x: e.clientX, y: e.clientY, r: view.UNIT * 0.06, seen: now, strike: false };
+  mouseHand.x = e.clientX; mouseHand.y = e.clientY; mouseHand.seen = now; mouseHand.strike = true;
+});
+stage.addEventListener('pointerleave', () => { mouseHand = null; });
+// a lifted finger never fires pointerleave
+stage.addEventListener('pointerup', e => { if (e.pointerType === 'touch') mouseHand = null; });
+
+// ---------- Camera + MediaPipe ----------
+let landmarker: HandLandmarker | null = null, poseLandmarker: PoseLandmarker | null = null, lastVideoTime = -1, runPose = false;
+
+async function loadLandmarker() {
+  setStatus('Loading hand and body trackers…');
+  const files = await FilesetResolver.forVisionTasks('./mediapipe');
+  const opts = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate },
+    runningMode: 'VIDEO' as const, numHands: 2 * S.playerCapacity,
+    minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35,
+  });
+  try { landmarker = await HandLandmarker.createFromOptions(files, opts('GPU')); }
+  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+  const popts = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
+    runningMode: 'VIDEO' as const, numPoses: S.playerCapacity,
+  });
+  // Feet are optional: if the body tracker cannot load, hands still work
+  try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); }
+  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); } catch (e) { console.warn('Body tracker unavailable', e); } }
+}
+$('playerCapacity').addEventListener('change', () => {
+  landmarker?.setOptions({ numHands: 2 * S.playerCapacity });
+  poseLandmarker?.setOptions({ numPoses: S.playerCapacity });
+});
+
+async function listCameras() {
+  const sel = $('cameraSel') as HTMLSelectElement;
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  sel.innerHTML = '';
+  devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `Camera ${i + 1}`; sel.appendChild(o); });
+  if (S.cameraId && devs.some(d => d.deviceId === S.cameraId)) sel.value = S.cameraId;
+}
+
+const keepAwake = () => { (navigator as any).wakeLock?.request('screen').catch(() => {}); }; // missing or refused: ignore
+document.addEventListener('visibilitychange', () => { if (!document.hidden && video.srcObject) keepAwake(); });
+
+async function startCamera() {
+  audio();
+  const btn = $('startBtn') as HTMLButtonElement; btn.disabled = true;
+  try {
+    if (video.srcObject) (video.srcObject as MediaStream).getTracks().forEach(t => t.stop());
+    const vc: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 } };
+    if (S.cameraId) vc.deviceId = { exact: S.cameraId }; else vc.facingMode = { ideal: 'environment' };
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
+    catch { delete vc.deviceId; delete vc.facingMode; stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
+    video.srcObject = stream; await video.play();
+    keepAwake();
+    await listCameras();
+    const id = stream.getVideoTracks()[0].getSettings().deviceId; if (id) ($('cameraSel') as HTMLSelectElement).value = id;
+    preview.height = Math.round(preview.width * video.videoHeight / video.videoWidth);
+    if (!landmarker) await loadLandmarker();
+    btn.textContent = 'Restart camera';
+    setStatus(S.calib ? 'Tracking hands. Press H to hide this panel.' : 'Tracking hands. Next: Calibrate (C) so fish line up with the floor.');
+  } catch (err) {
+    console.error(err);
+    setStatus('Camera or hand tracker failed: ' + ((err as Error).message || err), true);
+  } finally { btn.disabled = false; }
+}
+$('startBtn').addEventListener('click', startCamera);
+$('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
+
+export function detect(now: number) {
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  // one model per video frame: hand, pose, hand, pose
+  try {
+    if (runPose && poseLandmarker) onPoses(poseLandmarker.detectForVideo(video, now), now);
+    else onHands(landmarker.detectForVideo(video, now), now);
+  } catch (e) { console.warn(e); }
+  runPose = !runPose;
+}
+
+// ---------- Preview (camera view in panel) ----------
+export function drawPreview(now: number) {
+  if (document.body.classList.contains('clean')) return;
+  const pw = preview.width, ph = preview.height;
+  if (video.readyState >= 2) pctx.drawImage(video, 0, 0, pw, ph);
+  else { pctx.fillStyle = '#111'; pctx.fillRect(0, 0, pw, ph); pctx.fillStyle = '#789'; pctx.font = '13px system-ui'; pctx.fillText('Camera off', 12, 22); }
+
+  for (const t of tracks) {
+    if (now - t.seen > 250) continue;
+    if (t.kind === 'foot') { pctx.fillStyle = '#5cc8ff'; pctx.beginPath(); pctx.arc(t.cx * pw, t.cy * ph, 4, 0, Math.PI * 2); pctx.fill(); continue; }
+    pctx.fillStyle = t.energy > S.slapThresh ? '#ff5d5d' : '#7dffb0';
+    for (const p of t.lm) { pctx.beginPath(); pctx.arc(p.x * pw, p.y * ph, 2.2, 0, Math.PI * 2); pctx.fill(); }
+  }
+
+  const pts = calibrating ? calClicks : (S.calib ? S.calib.cam : []);
+  if (pts.length) {
+    pctx.strokeStyle = '#ffcf5c'; pctx.lineWidth = 2; pctx.beginPath();
+    pts.forEach(([x, y], i) => i ? pctx.lineTo(x * pw, y * ph) : pctx.moveTo(x * pw, y * ph));
+    if (pts.length === 4) pctx.closePath(); pctx.stroke();
+    pts.forEach(([x, y], i) => { pctx.fillStyle = CAL_COLORS[i]; pctx.beginPath(); pctx.arc(x * pw, y * ph, 5, 0, Math.PI * 2); pctx.fill(); });
+  }
+  const m = $('meterFill'), mark = $('meterMark'), maxE = 25;
+  m.style.width = Math.min(100, meterLevel / maxE * 100) + '%';
+  m.style.background = meterLevel > S.slapThresh ? 'var(--warn)' : 'var(--ok)';
+  mark.style.left = (S.slapThresh / maxE * 100) + '%';
+}
