@@ -22,6 +22,8 @@
   #stage { touch-action: none; position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   body.clean #stage { cursor: none; }
   video { display: none; }
+  body.tilepreview { background: #b9b9b4; }
+  body.tilepreview:not(.testview) #stage { mix-blend-mode: screen; }
 
   #panel { position: fixed; top: 14px; left: 14px; width: 300px; max-height: calc(100vh - 28px);
     overflow: auto; background: var(--panel-bg); color: var(--panel-fg); border-radius: 14px;
@@ -77,6 +79,8 @@
     <button id="startBtn">Start camera</button>
     <label>Camera <select id="cameraSel"><option value="">Default</option></select></label>
     <label>Children <select id="playerCapacity"><option>1</option><option>2</option></select></label>
+    <label>Floor brightness <select id="floorBrightness"><option value="1">Normal</option><option value="1.5">Bright</option><option value="2">Extra bright</option></select></label>
+    <label>Preview on a light floor <input type="checkbox" id="tilePreview"></label>
     <label>Test view (no projector) <input type="checkbox" id="testView"></label>
     <label>Test view readout <input type="checkbox" id="testHud"></label>
   </div>

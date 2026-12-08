@@ -52,10 +52,10 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
     if (s <= 0) continue;
     const r = R * s, hl = `hsla(${b.hue},100%,90%,`;
     const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.05, x, y, r);
-    g.addColorStop(0, hl + '0.9)'); g.addColorStop(0.35, `hsla(${b.hue},90%,75%,0.55)`); g.addColorStop(1, `hsla(${b.hue},90%,65%,0.3)`);
+    g.addColorStop(0, hl + '0.9)'); g.addColorStop(0.35, `hsla(${b.hue},90%,75%,0.55)`); g.addColorStop(1, `hsla(${b.hue},90%,65%,0.55)`);
     c.save(); c.shadowColor = `hsla(${b.hue},100%,70%,0.8)`; c.shadowBlur = r * 0.5;
     c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.restore();
-    c.strokeStyle = hl + '0.5)'; c.lineWidth = Math.max(2, r * 0.04); c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke();
+    c.strokeStyle = hl + '0.9)'; c.lineWidth = Math.max(2, r * 0.06); c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke();
   }
 
   particles = particles.filter(p => (p.age += dt) < LIFE);

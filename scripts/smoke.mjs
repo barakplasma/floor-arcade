@@ -178,6 +178,18 @@ try {
   await page.waitForTimeout(1000);
   if ((await whole()) < 2) fail('canvas is a single flat colour in Test view');
   await page.uncheck('#testView');
+  // Bright floor: filter on the stage, light grey preview, no filter in Test view
+  const filt = () => page.evaluate(() => getComputedStyle(document.getElementById('stage')).filter);
+  await page.selectOption('#floorBrightness', '2');
+  if (!(await filt()).includes('brightness(2)')) fail('Extra bright did not set brightness(2): ' + (await filt()));
+  await page.check('#tilePreview');
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  if (bg !== 'rgb(185, 185, 180)') fail('tile preview background is ' + bg);
+  await page.check('#testView');
+  if ((await filt()) !== 'none') fail('Test view still has a filter: ' + (await filt()));
+  await page.uncheck('#testView');
+  await page.uncheck('#tilePreview');
+  await page.selectOption('#floorBrightness', '1.5');
   const ft = await page.evaluate(() => new Promise(done => {
     const ts = [];
     const tick = t => { ts.push(t); if (t - ts[0] < 10000) requestAnimationFrame(tick); else {
