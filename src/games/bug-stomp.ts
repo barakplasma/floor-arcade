@@ -4,6 +4,7 @@ import { drawContactGlow } from '../tracking';
 import { view } from '../settings';
 import { bloop, cheer } from '../audio';
 import { spawnPoint, stepCreature, offFloor, type Creature } from '../bug-stomp-logic';
+import { drawEmoji, emojiDisc } from '../emoji';
 import icon from '../assets/bug-stomp.webp';
 
 const MAX_ALIVE = 6, MAX_STARS = 10, MAX_PARTICLES = 60, LIFE = 0.8;
@@ -50,29 +51,11 @@ function drawBasket(c: CanvasRenderingContext2D, b: { x: number; y: number; r: n
   c.restore();
 }
 
+const BUG = ['🐞', '🐜', '🐛']; // kind 0..2; the 🦋 flutters on the star row
+const BUG_FILL = ['#ff2b2b', '#4fc3ff', '#5bff7a'];
 function drawCreature(c: CanvasRenderingContext2D, k: Creature, R: number) {
-  const leg = Math.sin(k.phase) * R * 0.25;
-  c.save(); c.translate(k.x, k.y);
-  if (k.mode === 'munch') c.translate(Math.sin(k.t * 25) * R * 0.05, 0);
-  c.strokeStyle = '#2a1a00'; c.lineWidth = R * 0.12; c.lineCap = 'round';
-  for (const s of [-1, 0, 1]) for (const d of [-1, 1]) {
-    c.beginPath(); c.moveTo(d * R * 0.5, s * R * 0.4); c.lineTo(d * (R * 1.1), s * R * 0.5 + leg * d * s - leg * 0.3); c.stroke();
-  }
-  c.lineWidth = R * 0.1;
-  if (k.kind === 1) { // wind-up robot: square body, turning key
-    c.fillStyle = '#4fc3ff'; c.fillRect(-R * 0.8, -R * 0.8, R * 1.6, R * 1.6); c.strokeRect(-R * 0.8, -R * 0.8, R * 1.6, R * 1.6);
-    c.fillStyle = '#fff'; for (const e of [-1, 1]) { c.beginPath(); c.arc(e * R * 0.35, -R * 0.2, R * 0.2, 0, TAU); c.fill(); c.stroke(); }
-    c.save(); c.translate(R * 1.0, 0); c.rotate(k.phase * 0.5); c.fillStyle = '#ffe14d';
-    c.fillRect(-R * 0.4, -R * 0.1, R * 0.8, R * 0.2); c.fillRect(-R * 0.1, -R * 0.4, R * 0.2, R * 0.8); c.restore();
-  } else {
-    c.fillStyle = k.kind === 0 ? '#ff2b2b' : '#5bff7a';
-    c.beginPath(); c.ellipse(0, 0, R * 0.9, R, 0, 0, TAU); c.fill(); c.stroke();
-    c.beginPath(); c.moveTo(0, -R); c.lineTo(0, R); c.stroke();
-    c.fillStyle = k.kind === 0 ? '#1a1a1a' : '#ffe14d';
-    for (const [x, y] of [[-0.45, -0.3], [0.45, -0.3], [-0.45, 0.35], [0.45, 0.35]]) { c.beginPath(); c.arc(x * R, y * R, R * 0.17, 0, TAU); c.fill(); }
-    c.fillStyle = '#fff'; for (const e of [-1, 1]) { c.beginPath(); c.arc(e * R * 0.3, -R * 0.95, R * 0.2, 0, TAU); c.fill(); c.stroke(); }
-  }
-  c.restore();
+  const x = k.x + (k.mode === 'munch' ? Math.sin(k.t * 25) * R * 0.05 : 0);
+  emojiDisc(c, BUG[k.kind], x, k.y + Math.sin(k.phase) * R * 0.05, R, BUG_FILL[k.kind], R * 0.3);
 }
 
 function frame(c: CanvasRenderingContext2D, dt: number, _t: number, contacts: Contact[]) {
@@ -100,6 +83,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, _t: number, contacts: Co
 
   drawCloth(c);
   drawBasket(c, b);
+  drawEmoji(c, '🧺', b.x, b.y, b.r * 1.4);
   drawContactGlow(c, contacts);
   for (const k of creatures) drawCreature(c, k, R);
 
@@ -119,6 +103,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, _t: number, contacts: Co
     c.beginPath();
     for (let j = 0; j < 10; j++) { const rr = j % 2 ? r * 0.45 : r, a = -Math.PI / 2 + j * Math.PI / 5; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
     c.closePath(); c.fill(); c.stroke();
+    if (on) drawEmoji(c, '🦋', x, y - r * 0.1 + (celebrate > 0 ? Math.sin(_t * 8 + i) * r * 0.3 : 0), r * 1.5);
   }
 
   state.stomped = stomped; state.munched = munched; state.alive = creatures.length;

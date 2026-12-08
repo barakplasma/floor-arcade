@@ -4,6 +4,7 @@ import { drawContactGlow } from '../tracking';
 import { view } from '../settings';
 import { bloop, note } from '../audio';
 import { lifeStage, islandAt, placeIsland, RISE, SINK, WOBBLE, type Spot } from '../lava-islands-logic';
+import { drawEmoji } from '../emoji';
 import icon from '../assets/lava-islands.webp';
 
 const COUNT = 4, MAX_STARS = 8, HOP_GAP = 1, PLOP_GAP = 0.7, MAX_PARTICLES = 60, CELEBRATE = 1.8;
@@ -59,6 +60,8 @@ function drawLava(c: CanvasRenderingContext2D, t: number) {
     const x = ((i * 0.37 + Math.sin(t * 0.3 + i) * 0.02) % 1) * W, y = H * (1.05 - k * 1.1), r = U * (0.02 + (i % 4) * 0.008) * (0.6 + k * 0.6);
     c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke();
   }
+  const fl = [[0.12, 0.2], [0.88, 0.35], [0.2, 0.8], [0.7, 0.9], [0.5, 0.08]];
+  fl.forEach(([fx, fy], n) => drawEmoji(c, '🔥', fx * W, fy * H + Math.sin(t * 2 + n) * U * 0.01, U * (0.08 + 0.01 * Math.sin(t * 3 + n))));
 }
 
 function drawIsland(c: CanvasRenderingContext2D, i: Island) {
@@ -74,6 +77,7 @@ function drawIsland(c: CanvasRenderingContext2D, i: Island) {
   for (let k = 0; k < 5; k++) { const a = i.phase + k * 1.3; c.beginPath(); c.arc(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.45, r * (0.08 + (k % 3) * 0.03), 0, 6.2832); c.fill(); }
   c.strokeStyle = `rgba(255,255,255,${0.85 + 0.15 * i.glow})`; c.lineWidth = Math.max(3, r * 0.09);
   c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke();
+  drawEmoji(c, i.warm > 0.5 ? '🌋' : '🏝️', x, y, r * 1.2); // the island heats up before it sinks
 }
 
 function drawStars(c: CanvasRenderingContext2D) {

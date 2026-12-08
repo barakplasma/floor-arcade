@@ -4,6 +4,7 @@ import { drawContactGlow } from '../tracking';
 import { view } from '../settings';
 import { bloop } from '../audio';
 import { stepBall, kick, goalAt, GOAL_DEPTH, type Ball } from '../toddler-soccer-logic';
+import { drawEmoji } from '../emoji';
 import icon from '../assets/toddler-soccer.webp';
 
 type Confetti = { x: number; y: number; vx: number; vy: number; age: number; hue: number };
@@ -80,6 +81,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
     c.save(); c.shadowColor = lit ? '#ffe600' : '#fff'; c.shadowBlur = d * (flash ? 1.4 : 0.6);
     c.fillStyle = flash ? '#fff7a8' : lit ? '#ffe600' : '#fffbe0'; c.fillRect(W * 0.25, y, W * 0.5, d); c.restore();
     c.strokeStyle = '#ff2d95'; c.lineWidth = lw * 1.5; c.strokeRect(W * 0.25, y, W * 0.5, d);
+    for (const gx of [0.4, 0.5, 0.6]) drawEmoji(c, '🥅', W * gx, y + d / 2, d * 0.9);
   }
   drawContactGlow(c, contacts);
 
@@ -94,6 +96,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
   c.shadowBlur = 0; c.strokeStyle = '#fff'; c.lineWidth = ball.r * 0.12; c.beginPath(); c.arc(0, 0, ball.r, 0, 6.2832); c.stroke();
   c.strokeStyle = '#ff2d95'; c.lineWidth = ball.r * 0.05; c.stroke();
   c.restore();
+  c.save(); c.translate(ball.x, ball.y); c.rotate(ball.spin); c.scale(sc, sc); drawEmoji(c, '⚽', 0, 0, ball.r * 1.7); c.restore();
 
   // star row: fills with each goal
   const sr = 0.025 * U;

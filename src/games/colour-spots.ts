@@ -4,8 +4,10 @@ import { drawContactGlow } from '../tracking';
 import { view, S } from '../settings';
 import { bloop, say, cheer as hooray } from '../audio';
 import { SPOT_DEFS, placeSpots, pickPrompt, occupied, allOccupied, cueText, type Spot } from '../colour-spots-logic';
+import { drawEmoji } from '../emoji';
 import icon from '../assets/colour-spots.webp';
 
+const EMOJI = ['🍎', '🫐', '🍋', '🍏', '🍇']; // one fruit per colour, matches the spot
 const N = SPOT_DEFS.length, REPEAT = 12, HINT = 40, CHEER = 3, MAX_BITS = 60, TAU = 6.2832;
 
 type Bit = { x: number; y: number; vx: number; vy: number; age: number; life: number; color: string; size: number };
@@ -85,6 +87,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
     c.fillStyle = d.hex; c.globalAlpha = on ? 1 : 0.55 + 0.3 * Math.min(1, held[i] / 0.4);
     shape(c, i, 0, 0, h); c.fill();
     c.strokeStyle = '#fff'; c.lineWidth = UNIT * 0.01; c.stroke();
+    c.globalAlpha = 1; drawEmoji(c, EMOJI[i], 0, 0, h * 1.1);
     c.restore();
   });
 
@@ -95,6 +98,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
     c.save(); c.shadowColor = SPOT_DEFS[i].hex; c.shadowBlur = UNIT * 0.04; c.fillStyle = SPOT_DEFS[i].hex;
     shape(c, i, x, by, bh * (1 + 0.05 * Math.sin(t * 5))); c.fill();
     c.strokeStyle = '#fff'; c.lineWidth = UNIT * 0.01; c.stroke(); c.restore();
+    drawEmoji(c, EMOJI[i], x, by, bh * 1.1);
   });
 
   bits = bits.filter(b => (b.age += dt) < b.life);
