@@ -63,7 +63,7 @@ try {
   };
   // Launcher tiles: side 0.35 * UNIT, gap 0.08 * UNIT, centred in a row, so tile i is at W/2 + (i - (n-1)/2) * (side+gap).
   const launch = async i => {
-    const U = 720, step = 0.43 * U, x = 640 + (i - 0.5) * step;
+    const U = 720, step = 0.43 * U, x = 640 + (i - 1) * step; // three tiles
     await page.mouse.move(100, 100);
     await page.mouse.move(x, 360, { steps: 10 });
     await hold(x, 360, 2500);
@@ -115,6 +115,52 @@ try {
   await page.waitForTimeout(900);
   if ((await active()) !== null) fail('Esc did not leave Bubble Pop-It');
 
+  // Floor Piano: launch from the third tile, click each key and a pad, then Follow the Glowing Key.
+  await launch(2);
+  if ((await active()) !== 'floor-piano') fail('Dwell on the Floor Piano tile did not start it, got ' + (await active()));
+  await page.mouse.move(640, 700, { steps: 5 }); await page.waitForTimeout(300);
+  const near = ({ x, y }) => page.evaluate(({ x, y }) => {
+    const c = document.getElementById('stage'), k = c.width / c.clientWidth;
+    return Array.from(c.getContext('2d').getImageData((x - 40) * k, (y - 40) * k, 80 * k, 80 * k).data);
+  }, { x, y });
+  const tap = async (x, y, label) => {
+    await page.mouse.move(x, 700); await page.waitForTimeout(100);
+    const b = await near({ x, y });
+    await page.mouse.click(x, y); await page.waitForTimeout(150);
+    const a = await near({ x, y });
+    if (b.every((v, i) => v === a[i])) fail('Floor Piano: pixels near ' + label + ' did not change after the click');
+  };
+  for (let i = 0; i < 8; i++) await tap(80 + i * 160, 200, 'key ' + i);
+  await tap(160, 600, 'pad 0'); // pads are on a row at 5/6 of the height
+  await page.evaluate(() => { const e = document.getElementById('pianoFollow'); e.checked = true; e.dispatchEvent(new Event('change')); });
+  await page.waitForTimeout(200);
+  const g0 = await page.evaluate(() => window.__pianoGlow);
+  if (g0 !== 0) fail('Floor Piano: first glowing key should be 0, got ' + g0);
+  await tap(80 + g0 * 160, 200, 'the glowing key');
+  // the melody starts C C G G: the second step is the same key again, then it moves on to key 4
+  await tap(80 + g0 * 160, 200, 'the glowing key again');
+  const g1 = await page.evaluate(() => window.__pianoGlow);
+  if (g1 !== 4) fail('Floor Piano: glowing key did not advance to key 4, got ' + g1);
+  await page.evaluate(() => { const e = document.getElementById('pianoFollow'); e.checked = false; e.dispatchEvent(new Event('change')); });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  if ((await active()) !== null) fail('Esc did not leave Floor Piano');
+  // Three Launcher tiles must fit and not overlap at 1280x720 and 390x844 (same formula as src/launcher.ts).
+  // Sample the stage: each tile's left edge is bright, each gap and both margins are dark.
+  for (const [W, H] of [[1280, 720], [390, 844]]) {
+    await page.setViewportSize({ width: W, height: H });
+    await page.waitForTimeout(500);
+    const px = await page.evaluate(({ W, H }) => {
+      const c = document.getElementById('stage'), k = c.width / W, g = c.getContext('2d');
+      const U = Math.min(W, H), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * W - 2 * gap) / 3), x0 = (W - (3 * side + 2 * gap)) / 2;
+      const lum = x => { const d = g.getImageData(Math.round(x * k), Math.round(H / 2 * k), 1, 1).data; return d[0] + d[1] + d[2]; };
+      return { tiles: [0, 1, 2].map(i => lum(x0 + i * (side + gap) + side * 0.03)), gaps: [-gap / 2, side + gap / 2, 2 * side + 1.5 * gap, 3 * side + 2 * gap + gap / 2].map(o => lum(x0 + o)) };
+    }, { W, H });
+    if (px.tiles.some(v => v < 200) || px.gaps.some(v => v > 200)) fail(`Launcher tiles do not fit or overlap at ${W}x${H}: ${JSON.stringify(px)}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(500);
+
   // Camera, hand tracker and frame time, inside the running Aquarium.
   await launchAquarium();
   await page.keyboard.press('h'); // show the panel again; the Start camera button is inside it
@@ -160,9 +206,10 @@ try {
   if (!(await clean())) fail('gear tap did not hide the panel');
   await pp.tap('#gear');
   if (await clean()) fail('second gear tap did not show the panel');
-  // Aquarium tile centre is left of (50%, 50%) by half a tile step (0.215 * UNIT): drive it with touch pointer events for 2.5 s.
+  // Aquarium is the first of three tiles (same sizing as src/launcher.ts): drive its centre with touch pointer events for 2.5 s.
   await pp.evaluate(async () => {
-    const c = document.getElementById('stage'), x = innerWidth / 2 - 0.215 * Math.min(innerWidth, innerHeight), y = innerHeight / 2;
+    const U = Math.min(innerWidth, innerHeight), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * innerWidth - 2 * gap) / 3);
+    const c = document.getElementById('stage'), x = (innerWidth - (3 * side + 2 * gap)) / 2 + side / 2, y = innerHeight / 2;
     const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
     fire('pointerdown', 0);
     for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }

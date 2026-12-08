@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { associate, bubbleGrid, coverFit, noteFreq, solveHomography } from './pure';
+import { associate, bubbleGrid, coverFit, keyIndexAt, nextMelodyStep, noteFreq, padIndexAt, solveHomography } from './pure';
 
 const apply = (h: number[], [x, y]: number[]) => {
   const w = h[6] * x + h[7] * y + h[8];
@@ -98,5 +98,34 @@ describe('noteFreq', () => {
     expect(noteFreq(0, 6)).toBeCloseTo(261.63);
     expect(noteFreq(5, 6)).toBeCloseTo(880);
     expect(noteFreq(0, 1)).toBeCloseTo(261.63);
+  });
+});
+
+describe('keyIndexAt', () => {
+  it('maps x to a key inside the band and -1 outside', () => {
+    expect(keyIndexAt(0, 0, 800, 400, 8)).toBe(0);
+    expect(keyIndexAt(799, 399, 800, 400, 8)).toBe(7);
+    expect(keyIndexAt(250, 100, 800, 400, 8)).toBe(2);
+    expect(keyIndexAt(100, 400, 800, 400, 8)).toBe(-1);
+    expect(keyIndexAt(-1, 100, 800, 400, 8)).toBe(-1);
+    expect(keyIndexAt(800, 100, 800, 400, 8)).toBe(-1);
+  });
+});
+
+describe('padIndexAt', () => {
+  const pads = [{ x: 100, y: 500, h: 50 }, { x: 300, y: 500, h: 50 }];
+  it('finds the pad or -1', () => {
+    expect(padIndexAt(100, 500, pads)).toBe(0);
+    expect(padIndexAt(349, 451, pads)).toBe(1);
+    expect(padIndexAt(200, 500, pads)).toBe(-1);
+  });
+});
+
+describe('nextMelodyStep', () => {
+  const m = [0, 0, 4];
+  it('advances on the right key, stays on a wrong key, wraps at the end', () => {
+    expect(nextMelodyStep(0, 0, m)).toBe(1);
+    expect(nextMelodyStep(1, 3, m)).toBe(1);
+    expect(nextMelodyStep(2, 4, m)).toBe(0);
   });
 });
