@@ -246,7 +246,7 @@ try {
   await pp.waitForTimeout(500);
   if ((await pp.evaluate(() => window.__activeGame)) !== t0.id) fail('phone: Dwell did not start ' + t0.id);
   await pp.tap('#backBtn');
-  await pp.waitForTimeout(900);
+  await pp.waitForFunction(() => window.__activeGame == null, null, { timeout: 15000 }).catch(() => {}); // slow CI frames: wait for the state, not a fixed 900 ms
   if ((await pp.evaluate(() => window.__activeGame)) !== null) fail('phone: Back to Launcher did not return to the Launcher');
   for (const e of perrors) fail(e);
   console.log('external requests:', JSON.stringify(external));
