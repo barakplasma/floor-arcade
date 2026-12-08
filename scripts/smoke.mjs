@@ -63,15 +63,17 @@ try {
   };
   // Launcher tiles: side 0.35 * UNIT, gap 0.08 * UNIT, centred in a row, so tile i is at W/2 + (i - (n-1)/2) * (side+gap).
   const launch = async i => {
-    const U = 720, step = 0.43 * U, x = 640 + (i - 1) * step; // three tiles
+    const U = 720, step = 0.43 * U, x = 640 + (i - 1.5) * step; // four tiles
     await page.mouse.move(100, 100);
     await page.mouse.move(x, 360, { steps: 10 });
     await hold(x, 360, 2500);
+    for (let k = 0; k < 40 && (await active()) === null; k++) await hold(x, 360, 500); // with the tracker running, frames are slow and the Launcher counts in capped steps
     await page.waitForTimeout(500); // fade completes
   };
   const launchAquarium = () => launch(0);
 
   if ((await active()) !== null) fail('page did not open on the Launcher');
+  await page.keyboard.press('h'); // hide the settings panel, which covers the first tile and the Home tile
   await launchAquarium();
   if ((await active()) !== 'aquarium') fail('Dwell on the Aquarium tile did not start it, got ' + (await active()));
 
@@ -83,7 +85,6 @@ try {
   const after = await pixels();
   if (before.every((v, i) => v === after[i])) fail('pixels near the centre did not change after the click');
 
-  await page.keyboard.press('h'); // hide the settings panel, which covers the Home tile
   // Home tile: bottom-left, centre about (101, 619) at 1280x720. Arrive from outside, then Dwell 3 s.
   await page.mouse.move(400, 400, { steps: 5 });
   await page.mouse.move(101, 619, { steps: 10 });
@@ -145,16 +146,16 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);
   if ((await active()) !== null) fail('Esc did not leave Floor Piano');
-  // Three Launcher tiles must fit and not overlap at 1280x720 and 390x844 (same formula as src/launcher.ts).
+  // Four Launcher tiles must fit and not overlap at 1280x720 and 390x844 (same formula as src/launcher.ts).
   // Sample the stage: each tile's left edge is bright, each gap and both margins are dark.
   for (const [W, H] of [[1280, 720], [390, 844]]) {
     await page.setViewportSize({ width: W, height: H });
     await page.waitForTimeout(500);
     const px = await page.evaluate(({ W, H }) => {
       const c = document.getElementById('stage'), k = c.width / W, g = c.getContext('2d');
-      const U = Math.min(W, H), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * W - 2 * gap) / 3), x0 = (W - (3 * side + 2 * gap)) / 2;
+      const U = Math.min(W, H), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * W - 3 * gap) / 4), x0 = (W - (4 * side + 3 * gap)) / 2;
       const lum = x => { const d = g.getImageData(Math.round(x * k), Math.round(H / 2 * k), 1, 1).data; return d[0] + d[1] + d[2]; };
-      return { tiles: [0, 1, 2].map(i => lum(x0 + i * (side + gap) + side * 0.03)), gaps: [-gap / 2, side + gap / 2, 2 * side + 1.5 * gap, 3 * side + 2 * gap + gap / 2].map(o => lum(x0 + o)) };
+      return { tiles: [0, 1, 2, 3].map(i => lum(x0 + i * (side + gap) + side * 0.03)), gaps: [-gap / 2, side + gap / 2, 2 * side + 1.5 * gap, 3 * side + 2.5 * gap, 4 * side + 3.5 * gap].map(o => lum(x0 + o)) };
     }, { W, H });
     if (px.tiles.some(v => v < 200) || px.gaps.some(v => v > 200)) fail(`Launcher tiles do not fit or overlap at ${W}x${H}: ${JSON.stringify(px)}`);
   }
@@ -178,6 +179,36 @@ try {
   await page.waitForTimeout(1000);
   if ((await whole()) < 2) fail('canvas is a single flat colour in Test view');
   await page.uncheck('#testView');
+
+  // Photo Booth: the camera is running now. Hold the mouse on the button; the MediaRecorder runs in real time, so poll with real waits.
+  await page.evaluate(() => document.activeElement.blur()); // keys are ignored while a checkbox has focus
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  await launch(3);
+  if ((await active()) !== 'photo-booth') fail('Dwell on the Photo Booth tile did not start it, got ' + (await active()));
+  const btn = await page.evaluate(() => {
+    const U = Math.min(innerWidth, innerHeight), r = 0.15 * U, fh = Math.min(0.7 * innerWidth * 9 / 16, innerHeight - 0.42 * U);
+    return { x: innerWidth / 2, y: (innerHeight - (fh + 0.03 * U + 2 * r)) / 2 + fh + 0.03 * U + r };
+  });
+  await page.mouse.move(btn.x, btn.y - 200);
+  await page.mouse.move(btn.x, btn.y, { steps: 5 });
+  await hold(btn.x, btn.y, 1500);
+  const seen = [];
+  let flat = false;
+  for (let i = 0; i < 1000; i++) { // 5 s counting and recording, then 2 loops of the Take; frames are slow here, so allow plenty
+    const b = await page.evaluate(() => window.__booth);
+    if (seen[seen.length - 1] !== b) seen.push(b);
+    if (b === 'playing' && !flat) { await page.waitForTimeout(500); flat = true; if ((await whole()) < 2) fail('Photo Booth: canvas is a single flat colour during playback'); }
+    if (seen.includes('playing') && b === 'idle') break;
+    await page.waitForTimeout(100);
+  }
+  console.log('photo booth states:', seen.join(' > '));
+  if (seen.join(',') !== 'idle,counting,recording,playing,idle' && seen.join(',') !== 'counting,recording,playing,idle') fail('Photo Booth did not run idle > counting > recording > playing > idle: ' + seen.join(' > '));
+  const takeSize = await page.evaluate(() => window.__takeSize);
+  console.log('take size:', takeSize, 'bytes');
+  if (!(takeSize > 1000)) fail('Photo Booth: Take is smaller than 1 kB: ' + takeSize);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
   const ft = await page.evaluate(() => new Promise(done => {
     const ts = [];
     const tick = t => { ts.push(t); if (t - ts[0] < 10000) requestAnimationFrame(tick); else {
@@ -236,10 +267,10 @@ try {
   if (!(await clean())) fail('gear tap did not hide the panel');
   await pp.tap('#gear');
   if (await clean()) fail('second gear tap did not show the panel');
-  // Aquarium is the first of three tiles (same sizing as src/launcher.ts): drive its centre with touch pointer events for 2.5 s.
+  // Aquarium is the first of four tiles (same sizing as src/launcher.ts): drive its centre with touch pointer events for 2.5 s.
   await pp.evaluate(async () => {
-    const U = Math.min(innerWidth, innerHeight), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * innerWidth - 2 * gap) / 3);
-    const c = document.getElementById('stage'), x = (innerWidth - (3 * side + 2 * gap)) / 2 + side / 2, y = innerHeight / 2;
+    const U = Math.min(innerWidth, innerHeight), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * innerWidth - 3 * gap) / 4);
+    const c = document.getElementById('stage'), x = (innerWidth - (4 * side + 3 * gap)) / 2 + side / 2, y = innerHeight / 2;
     const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
     fire('pointerdown', 0);
     for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }
