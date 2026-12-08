@@ -4,6 +4,7 @@ import { drawContactGlow } from '../tracking';
 import { view } from '../settings';
 import { bloop } from '../audio';
 import { addPoint, FLOWERS, hit, nextSpawn, padLayout, type Kind, type Pad } from '../whack-a-frog-logic';
+import { drawEmoji, emojiDisc } from '../emoji';
 import icon from '../assets/whack-a-frog.webp';
 
 const STAY = 3, RISE = 0.3, SINK = 0.4, SPLASH = 0.6, GIGGLE = 0.6, COOLDOWN = 0.5, MAX_SPARKS = 60;
@@ -34,30 +35,9 @@ function drawCreature(g: CanvasRenderingContext2D, c: Creature, p: Pad, t: numbe
   const s = lift(c); if (s <= 0.01) return;
   const R = p.r * 0.8 * s, wob = c.giggle > 0 ? Math.sin(c.giggle * 40) * 0.25 : 0;
   const x = p.x, y = p.y - p.r * 0.15 * s + Math.sin(t * 4 + c.pad) * p.r * 0.04 - (c.splash > 0 ? Math.sin(c.splash / SPLASH * 3.14) * p.r * 0.5 : 0);
-  g.save(); g.translate(x, y); g.rotate(wob); g.lineWidth = Math.max(3, R * 0.07); g.strokeStyle = '#ffffff';
-  const body = c.kind === 'frog' ? '#46ff3a' : c.kind === 'turtle' ? '#ffd93a' : '#ff5a4a';
-  g.fillStyle = body;
-  const eye = (ex: number, ey: number, er: number) => {
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(ex, ey, er, 0, 6.2832); g.fill(); g.stroke();
-    g.fillStyle = '#10204a'; g.beginPath(); g.arc(ex, ey + er * 0.1, er * 0.45, 0, 6.2832); g.fill();
-  };
-  const smile = (w: number, y0: number) => { g.strokeStyle = '#10204a'; g.beginPath(); g.arc(0, y0, w, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); g.strokeStyle = '#fff'; };
-  if (c.kind === 'frog') {
-    g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, R * 0.95, R * 0.8, 0, 0, 6.2832); g.fill(); g.stroke();
-    eye(-R * 0.5, -R * 0.65, R * 0.3); eye(R * 0.5, -R * 0.65, R * 0.3); smile(R * 0.45, -R * 0.1);
-    g.fillStyle = '#ff9ec8'; g.beginPath(); g.arc(-R * 0.65, R * 0.1, R * 0.12, 0, 6.2832); g.arc(R * 0.65, R * 0.1, R * 0.12, 0, 6.2832); g.fill();
-  } else if (c.kind === 'turtle') {
-    g.fillStyle = '#ff9d2e'; g.beginPath(); g.arc(0, 0, R, Math.PI, 0); g.closePath(); g.fill(); g.stroke(); // shell
-    g.strokeStyle = '#fff3b0'; g.beginPath(); g.moveTo(-R * 0.5, 0); g.lineTo(-R * 0.3, -R * 0.7); g.moveTo(R * 0.5, 0); g.lineTo(R * 0.3, -R * 0.7); g.stroke();
-    if (c.hp <= 1 && c.splash <= 0) { g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(0, -R); g.lineTo(R * 0.12, -R * 0.7); g.lineTo(-R * 0.1, -R * 0.5); g.lineTo(R * 0.1, -R * 0.3); g.stroke(); } // cracked
-    g.strokeStyle = '#fff'; g.fillStyle = body; g.beginPath(); g.arc(0, R * 0.05, R * 0.38, 0, 6.2832); g.fill(); g.stroke(); // head
-    eye(-R * 0.15, 0, R * 0.12); eye(R * 0.15, 0, R * 0.12); if (c.splash > 0) smile(R * 0.2, R * 0.08);
-  } else {
-    g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, R * 0.9, R * 0.6, 0, 0, 6.2832); g.fill(); g.stroke();
-    for (const sd of [-1, 1]) { g.beginPath(); g.arc(sd * R * 0.95, -R * 0.45, R * 0.3, 0, 6.2832); g.fill(); g.stroke(); }
-    eye(-R * 0.3, -R * 0.55, R * 0.2); eye(R * 0.3, -R * 0.55, R * 0.2); smile(R * 0.3, -R * 0.05);
-  }
-  g.restore();
+  // a cracked turtle (one hit left) turns orange
+  const [ch, fill] = c.kind === 'frog' ? ['🐸', '#46ff3a'] : c.kind === 'turtle' ? ['🐢', c.hp <= 1 && c.splash <= 0 ? '#ff9d2e' : '#ffd93a'] : ['🦀', '#ff5a4a'];
+  g.save(); g.translate(x, y); g.rotate(wob); emojiDisc(g, ch, 0, 0, R * 0.95, fill, R * 0.2); g.restore();
 }
 
 function drawFlower(g: CanvasRenderingContext2D, x: number, y: number, r: number, hue: number) {
@@ -86,6 +66,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
     const p = pads[i];
     c.fillStyle = '#39e05a'; c.strokeStyle = '#d9ffd0'; c.lineWidth = Math.max(3, p.r * 0.08);
     c.beginPath(); c.ellipse(p.x, p.y + p.r * 0.1, p.r, p.r * 0.85, 0, 0.35, 6.2832); c.lineTo(p.x, p.y + p.r * 0.1); c.closePath(); c.fill(); c.stroke();
+    drawEmoji(c, '🪷', p.x + p.r * 0.55, p.y + p.r * 0.5, p.r * 0.45);
   }
   for (const k of creatures) {
     k.age += dt; k.cd -= dt;

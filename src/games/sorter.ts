@@ -4,6 +4,7 @@ import { drawContactGlow } from '../tracking';
 import { view } from '../settings';
 import { bloop, note } from '../audio';
 import { makeBaskets, respawn, stepItem, push, basketAt, isMatch, type Item, type Basket, type Pt } from '../sorter-logic';
+import { drawEmoji } from '../emoji';
 import icon from '../assets/sorter.webp';
 
 const COL = ['#ff3b3b', '#2f7bff', '#ffe500', '#2fe65a'];
@@ -46,24 +47,16 @@ function celebrate() {
   [0, 1, 2, 3, 3].forEach((n, i) => timers.push(window.setTimeout(() => note(NOTES[n] * (i === 4 ? 2 : 1), 0.4, 0.3), i * 160)));
 }
 
+// Real objects on a basket-coloured disc; the disc colour says which basket, the emoji is the fun.
+const OBJ: string[][] = [['🚗', '⚽', '🧸', '🎈'], ['🍓', '🫐', '🍌', '🍏'], ['🏀', '🚲', '🎁', '🪁']]; // by kind, then colour
 function drawItem(c: CanvasRenderingContext2D, it: Item, r: number, t: number) {
   const col = COL[it.colour];
   c.save(); c.translate(it.x, it.y);
   if (it.wobble > 0) c.rotate(Math.sin(t * 30) * 0.3 * it.wobble);
-  c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = Math.max(2, r * 0.14); c.lineJoin = 'round';
+  c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = Math.max(2, r * 0.14);
   c.shadowColor = col; c.shadowBlur = r * 0.6;
-  c.beginPath();
-  if (it.kind === 0) { c.moveTo(0, -r); c.lineTo(r * 0.8, 0); c.lineTo(0, r); c.lineTo(-r * 0.8, 0); c.closePath(); }
-  else if (it.kind === 1) {
-    if (it.colour === 2) { c.arc(0, 0, r, 0.4, Math.PI - 0.4); c.arc(0, -r * 0.35, r * 0.9, Math.PI - 0.6, 0.6, true); c.closePath(); } // banana crescent
-    else if (it.colour === 1) { c.arc(-r * 0.4, r * 0.25, r * 0.55, 0, TAU); c.moveTo(r * 0.95, -r * 0.1); c.arc(r * 0.4, -r * 0.3, r * 0.55, 0, TAU); } // blueberries
-    else if (it.colour === 0) { c.moveTo(0, r); c.lineTo(-r * 0.85, -r * 0.3); c.quadraticCurveTo(0, -r * 1.2, r * 0.85, -r * 0.3); c.closePath(); } // strawberry
-    else c.arc(0, r * 0.1, r * 0.9, 0, TAU); // apple
-  } else if (it.colour % 3 === 0) c.arc(0, 0, r, 0, TAU);
-  else if (it.colour % 3 === 1) { c.moveTo(0, -r); c.lineTo(r, r * 0.8); c.lineTo(-r, r * 0.8); c.closePath(); }
-  else c.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-  c.fill(); c.shadowBlur = 0; c.stroke();
-  if (it.kind === 1 && it.colour === 3) { c.fillStyle = '#fff'; c.fillRect(-r * 0.05, -r * 0.95, r * 0.1, r * 0.35); } // apple stalk
+  c.beginPath(); c.arc(0, 0, r * 1.1, 0, TAU); c.fill(); c.shadowBlur = 0; c.stroke();
+  drawEmoji(c, OBJ[it.kind][it.colour], 0, r * 0.05, r * 1.4);
   c.restore();
 }
 
