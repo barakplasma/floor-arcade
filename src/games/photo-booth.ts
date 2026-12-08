@@ -76,6 +76,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
   const step = boothStep(sm, real, onButton, clipLen);
   sm = step.state;
   (window as any).__booth = sm.phase;
+  if (sm.phase !== prev) ((window as any).__boothSeen ??= []).push(sm.phase); // every phase change, so a test cannot miss a short one
   (window as any).__takeSize = lastTake ? lastTake.size : 0;
   if (sm.phase !== prev) {
     if (sm.phase === 'recording') { flash = 0; drum(2, 0.9); startRecording(); }
@@ -154,7 +155,7 @@ export const photoBooth: Game = {
   id: 'photo-booth',
   title: 'Photo Booth',
   icon,
-  start() { reset(); (window as any).__booth = 'idle'; },
+  start() { reset(); (window as any).__booth = 'idle'; (window as any).__boothSeen = ['idle']; },
   stop() { reset(); revoke(); (window as any).__booth = null; },
   frame,
 };
