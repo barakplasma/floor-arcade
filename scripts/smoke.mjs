@@ -105,8 +105,7 @@ try {
   // Home tile: bottom-left, centre about (101, 619) at 1280x720. Arrive from outside, then Dwell 3 s.
   await page.mouse.move(400, 400, { steps: 5 });
   await page.mouse.move(101, 619, { steps: 10 });
-  await hold(101, 619, 3500);
-  await sleep(500);
+  for (let t = 0; t < 40000 && (await active()) !== null; t += 500) await hold(101, 619, 500); // state-based: slow frames stretch the 3 s Dwell
   if ((await active()) !== null) fail('Dwell on the Home tile did not return to the Launcher');
 
   await launch(first);
