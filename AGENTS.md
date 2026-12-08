@@ -55,7 +55,7 @@ Optional, opt-in, to a self-hosted Sentry-compatible tracker (Rustrak) configure
 All on `main`, twelve Launcher tiles, one PR each (all briefs 09-23 are done):
 Aquarium (themes Koi Pond / Deep Sea / Outer Space, tilting lily pads, treasure chest), Bubble Pop-It, Floor Piano (emoji drum pads, audible kick on phones), Photo Booth, Toddler Soccer, Whack-a-Frog, Colour Spots, Lava Islands, Bug Stomp, Sorter (colour and shape), Laser Sweep, Magic Paint and Leaf Swirl.
 Infra on `main`: Game registry and Launcher grid (#13), per-Game smoke files in `scripts/games/<id>.mjs`, CI with two parallel smoke parts (`SMOKE_PART=core|games`), Playwright cache, `concurrency` that cancels superseded PR runs, README Games bullet list (add one line at the end), `src/emoji.ts`, synthesised `cheer()`, mobile viewport fix, Session clips, Bright floor, MediaPipe logging block.
-Laser Sweep landed as an agent-WIP commit (#22): review it before trusting it.
+Laser Sweep (#22) started as an agent-WIP commit; it has since had a code read plus unit, build and smoke runs, but its feel is untested with real children.
 
 ## Smoke-writing rules (learned the hard way)
 
@@ -70,4 +70,4 @@ Real audio (headless cannot judge sound), real projector, real camera and childr
 
 ## Future
 
-Local-device save for Photo Booth; tracking trace + Lab mode; floor-motion Contacts; brighter Launcher icons; fix the Photo Booth smoke flake; review Laser Sweep; tune Games after play with real children; optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
+Local-device save for Photo Booth; tracking trace + Lab mode; floor-motion Contacts; brighter Launcher icons; fix the Photo Booth smoke flake; tune Games after play with real children; optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
