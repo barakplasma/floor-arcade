@@ -233,7 +233,7 @@ try {
     const c = document.getElementById('stage');
     const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
     fire('pointerdown', 0);
-    for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }
+    for (let t = 0; t < 40000 && !window.__activeGame; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); } // Dwell counts frames, and CI frames are slow: hold until it starts
   }, t0);
   await pp.waitForTimeout(500);
   if ((await pp.evaluate(() => window.__activeGame)) !== t0.id) fail('phone: Dwell did not start ' + t0.id);
