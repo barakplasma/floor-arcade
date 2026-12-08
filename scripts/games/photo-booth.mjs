@@ -1,30 +1,25 @@
 // Browser check for one Game. ctx: { page, launch, active, whole, pixels, hold, fail, sleep, startCamera }.
-export default async function check({ page, launch, active, whole, pixels, hold, fail, sleep, startCamera }) {
-  // Photo Booth needs the camera running. The MediaRecorder runs in real time, so poll with real waits.
+// Photo Booth is a permanent instant replay: the camera picture, mirrored, about DELAY seconds late. State comes from window.__photoBooth.
+export default async function check({ page, launch, active, whole, hold, fail, startCamera }) {
   await startCamera();
   await launch('photo-booth');
   if ((await active()) !== 'photo-booth') fail('Dwell on the Photo Booth tile did not start it, got ' + (await active()));
-  const btn = await page.evaluate(() => {
-    const U = Math.min(innerWidth, innerHeight), r = 0.15 * U, fh = Math.min(0.7 * innerWidth * 9 / 16, innerHeight - 0.42 * U);
-    return { x: innerWidth / 2, y: (innerHeight - (fh + 0.03 * U + 2 * r)) / 2 + fh + 0.03 * U + r };
-  });
-  await page.mouse.move(btn.x, btn.y - 200);
-  await page.mouse.move(btn.x, btn.y, { steps: 5 });
-  await hold(btn.x, btn.y, 1500);
-  const seen = [];
-  let flat = false;
-  for (let i = 0; i < 1000; i++) { // 5 s counting and recording, then 2 loops of the Take; frames are slow here, so allow plenty
-    const b = await page.evaluate(() => window.__booth);
-    if (seen[seen.length - 1] !== b) seen.push(b);
-    if (b === 'playing' && !flat) { await page.waitForTimeout(500); flat = true; if ((await whole()) < 2) fail('Photo Booth: canvas is a single flat colour during playback'); }
-    if (seen.includes('playing') && b === 'idle') break;
-    await page.waitForTimeout(100);
-  }
-  // polling can miss a short phase on a slow runner: the Game records every change itself
-  const phases = await page.evaluate(() => window.__boothSeen);
-  console.log('photo booth states:', phases.join(' > '));
-  if (phases.join(',') !== 'idle,counting,recording,playing,idle') fail('Photo Booth did not run idle > counting > recording > playing > idle: ' + phases.join(' > '));
-  const takeSize = await page.evaluate(() => window.__takeSize);
-  console.log('take size:', takeSize, 'bytes');
-  if (!(takeSize > 1000)) fail('Photo Booth: Take is smaller than 1 kB: ' + takeSize);
+  const first = await page.evaluate(() => ({ ...window.__photoBooth }));
+  if (first.delay !== 5 || first.showing !== 'warmup') fail('Photo Booth should start in warmup with delay 5: ' + JSON.stringify(first));
+  // CI renders about 550 ms per frame, and the buffer is real-time: wait on state with a generous timeout. The fake camera is a static pattern.
+  await page.waitForFunction(() => window.__photoBooth && window.__photoBooth.showing === 'delayed', null, { timeout: 90000 })
+    .catch(async () => fail('Photo Booth never left warmup: ' + JSON.stringify(await page.evaluate(() => window.__photoBooth))));
+  const s = await page.evaluate(() => ({ ...window.__photoBooth }));
+  console.log('photo booth:', JSON.stringify(s));
+  if (!(s.buffered >= s.delay)) fail('Photo Booth: showing delayed with only ' + s.buffered + ' s buffered');
+  if ((await whole()) < 2) fail('Photo Booth: canvas is a single flat colour');
+  // The Home tile must still work over the picture (bottom-left, away from the framed picture).
+  if (!(await page.evaluate(() => document.body.classList.contains('clean')))) await page.keyboard.press('h'); // the settings panel covers the Home tile
+  const side = await page.evaluate(() => { const U = Math.min(innerWidth, innerHeight), s = 0.22 * U; return { x: U * 0.03 + s / 2, y: innerHeight - s - U * 0.03 + s / 2 }; });
+  await page.mouse.move(side.x + 300, side.y - 300);
+  await page.mouse.move(side.x, side.y, { steps: 5 });
+  for (let k = 0; k < 60 && (await active()) !== null; k++) await hold(side.x, side.y, 500);
+  if ((await active()) !== null) fail('Dwell on the Home tile did not leave Photo Booth');
+  const gone = await page.evaluate(() => window.__photoBooth);
+  if (gone !== null) fail('Photo Booth state not cleared by stop(): ' + JSON.stringify(gone));
 }

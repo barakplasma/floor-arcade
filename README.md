@@ -9,7 +9,7 @@ Games so far (one bullet each; add yours as a new line at the end of the list, s
 - **Aquarium**: fish swim to a reaching hand and scatter with a splash when it slaps the floor; lily pads tilt when touched, a treasure chest opens, and three themes (Koi Pond, Deep Sea, Outer Space) are switchable in the settings.
 - **Bubble Pop-It**: oversized glowing bubbles that pop with musical notes when touched or stomped, then gently refill.
 - **Floor Piano**: rainbow keys and four drum pads that play when touched, louder when stomped, with an optional follow-the-glowing-key melody.
-- **Photo Booth**: a giant camera button: hold it, count 3-2-1, and a 5-second Take of the children plays back on the Floor, kept in memory only.
+- **Photo Booth**: a permanent instant replay: the whole camera picture, mirrored, shown about 5 seconds late so children see themselves a moment ago. No buttons; frames stay in memory on the device and are never saved or sent.
 - **Toddler Soccer**: a big floaty beach ball to kick or swat into wide goals, with confetti and a whistle.
 - **Whack-a-Frog**: frogs and turtles pop out of lily pads and splash happily when touched, harmless crabs just giggle.
 - **Colour Spots**: five big coloured shapes; stand on the ones the voice and the banner ask for, and everyone cheers.
@@ -22,7 +22,7 @@ More games are to come.
 
 🎥 **See the original in action:** [watch the Instagram reel](https://www.instagram.com/reel/DfgbFkXxLg8/)
 
-Terms used here (Floor, Contact, Strike, Dwell, Launcher, Home tile, Calibration, Take) are defined in [GLOSSARY.md](GLOSSARY.md).
+Terms used here (Floor, Contact, Strike, Dwell, Launcher, Home tile, Calibration, Instant replay) are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## What you need
 

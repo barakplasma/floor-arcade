@@ -1,30 +1,35 @@
 // Pure logic, no DOM: tests run under Node.
-import { Dwell } from './dwell';
+export const DELAY_S = 5, CAPTURE_HZ = 12;
+export type Showing = 'live' | 'delayed' | 'warmup';
+type Entry<T> = { t: number; item: T };
 
-export const HOLD = 1, COUNT = 3, RECORD = 5, LOOPS = 2;
-export type Phase = 'idle' | 'counting' | 'recording' | 'playing';
-export type Booth = { phase: Phase; t: number; dwell: Dwell };
-export const newBooth = (): Booth => ({ phase: 'idle', t: 0, dwell: new Dwell(HOLD) });
+// Frames of the last few seconds, oldest first. `push` and `trim` return the evicted items so the caller can close them.
+export class Ring<T> {
+  private e: Entry<T>[] = [];
+  constructor(private delay = DELAY_S, private cap = Math.ceil((DELAY_S + 1) * CAPTURE_HZ) + 2) {}
+  get length() { return this.e.length; }
+  push(t: number, item: T): T[] {
+    this.e.push({ t, item });
+    return this.trim(t);
+  }
+  // Drop frames older than the one shown now, and anything over the cap.
+  trim(now: number): T[] {
+    const out: T[] = [];
+    while (this.e.length > 1 && (this.e[1].t <= now - this.delay || this.e.length > this.cap)) out.push(this.e.shift()!.item);
+    return out;
+  }
+  buffered(now: number): number { return this.e.length ? now - this.e[0].t : 0; }
+  // The newest frame that is at least `delay` old, or null while warming up.
+  delayed(now: number): T | null {
+    let r: T | null = null;
+    for (const x of this.e) if (x.t <= now - this.delay) r = x.item; else break;
+    return r;
+  }
+  clear(): T[] { const out = this.e.map(x => x.item); this.e = []; return out; }
+}
 
-// One frame. `clip` is the Take's length in seconds, 0 until it is known: recording waits at its end for it.
-// Returns the next state and what to draw: count 3/2/1 (0 outside the countdown), progress 0..1 of the current phase.
-export function boothStep(s: Booth, dt: number, onButton: boolean, clip = 0): { state: Booth; count: number; progress: number } {
-  let { phase, t } = s;
-  const dwell = s.dwell, out = (count: number, progress: number) => ({ state: { phase, t, dwell }, count, progress });
-  if (phase === 'idle') {
-    if (!dwell.update(dt, onButton)) return out(0, dwell.progress);
-    phase = 'counting'; t = 0;
-    return out(COUNT, 0);
-  }
-  t += dt;
-  if (phase === 'counting') {
-    if (t >= COUNT) { phase = 'recording'; t = 0; return out(0, 0); }
-    return out(COUNT - Math.floor(t), t / COUNT);
-  }
-  if (phase === 'recording') {
-    if (t >= RECORD && clip > 0) { phase = 'playing'; t = 0; return out(0, 0); }
-    return out(0, Math.min(1, t / RECORD));
-  }
-  if (t >= LOOPS * clip) { phase = 'idle'; t = 0; return out(0, 0); }
-  return out(0, t / (LOOPS * clip));
+// Largest rect of aspect vw:vh inside W x H, centred (contain, never crops).
+export function containFit(vw: number, vh: number, W: number, H: number) {
+  const s = Math.min(W / vw, H / vh), w = vw * s, h = vh * s;
+  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
 }
