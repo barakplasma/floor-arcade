@@ -16,7 +16,8 @@ export default async function check({ page, launch, active, whole, hold, fail })
     await hold(wrong.x, wrong.y, 1500); // a wrong spot must not complete the round
     if ((await st()).rounds !== s0.rounds) fail('Colour Spots: a wrong spot completed the round');
     const p = s0.spots[s0.prompted[0]];
-    await hold(p.x, p.y, 1500);
+    // The dwell counts frames and CI frames are slow, so hold until the round completes instead of for a fixed time.
+    for (let i = 0; i < 20 && (await st()).rounds <= s0.rounds; i++) await hold(p.x, p.y, 1500);
     const s1 = await st();
     if (s1.rounds <= s0.rounds) fail('Colour Spots: rounds did not increase after holding the prompted spot, ' + s0.rounds + ' -> ' + s1.rounds);
   }
