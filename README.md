@@ -15,6 +15,7 @@ Games so far (one bullet each; add yours as a new line at the end of the list, s
 - **Colour Spots**: five big coloured shapes; stand on the ones the voice and the banner ask for, and everyone cheers.
 - **Lava Islands**: hop between stepping-stone islands on a glowing magma floor; each island slowly sinks and a new one rises nearby, every hop earns a star.
 - **Bug Stomp**: friendly bugs and wind-up robots march toward a picnic basket; touch or stomp them into confetti and collect stars.
+- **Colour and Shape Sorter**: gems, fruit and shapes drift across the Floor; push or kick each into the corner basket of its colour, and a wrong basket just bounces it back.
 
 More games are to come.
 
