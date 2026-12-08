@@ -63,3 +63,9 @@ export function drum(i: number, vol: number) {
   else if (i === 2) burst(a, t, 0.06, v * 0.7, 'highpass', 7000);
   else { burst(a, t, 0.04, v, 'bandpass', 1500); burst(a, t + 0.03, 0.12, v, 'bandpass', 1500); }
 }
+
+// Soft ice crunch: a short filtered noise burst.
+export function crunch(vol: number) {
+  const a = audio(); if (!a || S.volume <= 0) return;
+  burst(a, a.currentTime, 0.08, vol * S.volume, 'bandpass', 2600);
+}
