@@ -6,6 +6,11 @@ import { floorDetections } from './floor-rule';
 import { log, tag, failure, timed, summary, cameraStarted } from './report';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
+// MediaPipe's task runtime posts usage numbers to Google every minute; this arcade must make no outside requests.
+const realFetch = window.fetch.bind(window);
+window.fetch = (input, init) => /odml\.pa\.googleapis\.com/.test(String(input instanceof Request ? input.url : input))
+  ? Promise.reject(new TypeError('blocked: outside request')) : realFetch(input, init);
+
 export type Contact = {
   id: number;
   kind: 'hand' | 'foot' | 'mouse';
