@@ -14,6 +14,7 @@ Games so far (one bullet each; add yours as a new line at the end of the list, s
 - **Whack-a-Frog**: frogs and turtles pop out of lily pads and splash happily when touched, harmless crabs just giggle.
 - **Colour Spots**: five big coloured shapes; stand on the ones the voice and the banner ask for, and everyone cheers.
 - **Lava Islands**: hop between stepping-stone islands on a glowing magma floor; each island slowly sinks and a new one rises nearby, every hop earns a star.
+- **Bug Stomp**: friendly bugs and wind-up robots march toward a picnic basket; touch or stomp them into confetti and collect stars.
 
 More games are to come.
 
