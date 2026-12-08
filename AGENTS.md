@@ -18,10 +18,10 @@ No failure states, no game over, no lives, no text on the Floor (cues via `say()
 - `game.ts`: `Game { id, title, icon, start(), stop(), frame(c, dt, t, contacts) }`.
 - `tracking.ts`: MediaPipe HandLandmarker + PoseLandmarker (lite, GPU delegate), builds `Contact = { id, kind: 'hand'|'foot'|'mouse', x, y, r, strike }`, Foot Strike logic, `drawContactGlow`, fetch guard.
 - `floor-rule.ts`: feet always count (ankle visibility >= 0.5); a hand with a detected body counts only at/below knee height; a hand with no body always counts.
-- `dwell.ts` (hold-to-activate), `launcher.ts` (tile grid, Home tile), `calibration.ts` (4-point homography), `settings.ts` (persisted `S`), `audio.ts` (`bloop`, `note`, `drum`, `cheer`, `say`; all synthesised; `cheer()` replaced the spoken Hooray), `emoji.ts` (`drawEmoji`, `emojiDisc`: emoji on a bright outlined disc so it projects on light tile), `pure.ts` (pure helpers with tests), `booth.ts` (Take state machine), `clip.ts` + `report.ts` (opt-in reporting and video clips), `games/*.ts`.
+- `dwell.ts` (hold-to-activate), `launcher.ts` (tile grid, Home tile), `calibration.ts` (4-point homography), `settings.ts` (persisted `S`), `audio.ts` (`bloop`, `note`, `drum`, `cheer`, `say`; all synthesised; `cheer()` replaced the spoken Hooray), `emoji.ts` (`drawEmoji`, `emojiDisc`: emoji on a bright outlined disc so it projects on light tile), `pure.ts` (pure helpers with tests), `booth.ts` (instant-replay frame ring buffer + fit helper; Photo Booth is a permanent 5 s delayed mirrored view, no recording; `clip.ts` for reporting is separate), `clip.ts` + `report.ts` (opt-in reporting and video clips), `games/*.ts`.
 - The canvas is `100%` of the visible viewport, never `100vh` (mobile browser bars hid the bottom goal).
 - Sizes are fractions of `view.UNIT`; positions of `view.W` / `view.H`.
-- Test hooks on `window`: `__activeGame`, `__booth`, `__boothSeen`, `__takeSize`, `__pianoGlow`, and each Game's `__<camelCaseId>` state object.
+- Test hooks on `window`: `__activeGame`, `__photoBooth` (`{ buffered, delay, showing }`), `__pianoGlow`, and each Game's `__<camelCaseId>` state object.
 
 ## Tracking facts (from real sessions)
 
@@ -63,12 +63,11 @@ Laser Sweep (#22) started as an agent-WIP commit; it has since had a code read p
 - Wait on Game state (`window.__<camelCaseId>`), never on fixed sleeps or transient visuals.
 - CI renders about 550 ms per frame and `dt` is capped at 0.1 s, so game time runs far slower than wall time: size timeouts and expected progress for that.
 - Kill previews by PID (`kill <pid>`), not `pkill -f`, when several agents share a machine; use a unique `PORT`.
-- Known flake to investigate: the Photo Booth check failed once on an extra trailing `counting` state in the recorded phase history. Compare the history as an ordered subsequence, or find why a second countdown starts.
 
 ## Unverified (be honest about this)
 
-Real audio (headless cannot judge sound), real projector, real camera and children, foot Strike reliability, Photo Booth MediaRecorder fallback, non-Chromium browsers, whether the tracker stored a clip-sized attachment, the feel of every new Game with real children, sound of `cheer()` and the other synthesised audio, how the emoji art looks when projected on the tile. Photo Booth Takes live in memory only; a future local-device save is wanted, never a third-party server.
+Real audio (headless cannot judge sound), real projector, real camera and children, foot Strike reliability, Photo Booth instant replay on a real camera and its memory use on a Chromebook, non-Chromium browsers, whether the tracker stored a clip-sized attachment, the feel of every new Game with real children, sound of `cheer()` and the other synthesised audio, how the emoji art looks when projected on the tile. Photo Booth frames live in memory only.
 
 ## Future
 
-Local-device save for Photo Booth; tracking trace + Lab mode; brighter Launcher icons; fix the Photo Booth smoke flake; tune Games after play with real children (and floor-motion thresholds); optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
+tracking trace + Lab mode; brighter Launcher icons; tune Games after play with real children (and floor-motion thresholds); optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
