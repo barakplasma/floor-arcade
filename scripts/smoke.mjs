@@ -33,6 +33,7 @@ try {
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await recordExternal(desktop);
   const page = await desktop.newPage();
+  await page.clock.install(); // the MediaPipe usage logger first sends after 60 s: fast-forward below instead of waiting
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -122,6 +123,11 @@ try {
   await page.waitForFunction(() => /^(Tracking hands|Camera or hand tracker failed)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
   const text = await status.textContent();
   if (!text.startsWith('Tracking hands')) fail('camera start: ' + text);
+  await page.clock.fastForward(65000);
+  await page.waitForTimeout(1500);
+  // the guard in src/tracking.ts must be what stops the request (a route abort would also reject)
+  const guard = await page.evaluate(() => fetch('https://odml.pa.googleapis.com/v1/log', { method: 'POST' }).then(() => 'sent', e => e.message));
+  if (guard !== 'blocked: outside request') fail('usage logging to Google is not blocked: ' + guard);
   await page.check('#testView');
   await page.waitForTimeout(1000);
   if ((await whole()) < 2) fail('canvas is a single flat colour in Test view');

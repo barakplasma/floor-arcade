@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints (localhost works for the camera). Internet is needed once, for `npm install` and the tracking-model download on the first run. For fully offline use, run `npm run build` and serve the `dist/` folder with any static server.
+Open the address it prints (localhost works for the camera). Internet is needed once, for `npm install` and the tracking-model download on the first run. For fully offline use, run `npm run build` and serve the `dist/` folder with any static server. MediaPipe's runtime tries to send usage numbers to Google once a minute; the app blocks that request, so nothing leaves the device (apart from the optional Reporting you switch on yourself).
 
 Drag the window onto the projector, press **F** for fullscreen, then **Start camera**.
 
