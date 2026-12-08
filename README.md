@@ -16,6 +16,7 @@ Games so far (one bullet each; add yours as a new line at the end of the list, s
 - **Lava Islands**: hop between stepping-stone islands on a glowing magma floor; each island slowly sinks and a new one rises nearby, every hop earns a star.
 - **Bug Stomp**: friendly bugs and wind-up robots march toward a picnic basket; touch or stomp them into confetti and collect stars.
 - **Colour and Shape Sorter**: gems, fruit and shapes drift across the Floor; push or kick each into the corner basket of its colour, and a wrong basket just bounces it back.
+- **Laser Sweep**: a slow bright beam sweeps the Floor; jump over it or step around it, and touching it only makes it wobble and boing.
 
 More games are to come.
 
