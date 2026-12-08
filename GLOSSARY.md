@@ -59,3 +59,7 @@ _Avoid_: Recording, replay
 **Colour Spot**:
 One of five big coloured shapes (red circle, blue square, yellow star, green triangle, purple diamond) projected by Colour Spots. A prompted spot counts as occupied once any **Contact** has stayed inside it for 0.4 s.
 _Avoid_: Twister (a trademark)
+
+**Cheer**:
+The short synthesised celebration sound (`cheer()`), played when a round is won. It replaced a spoken "Hooray".
+_Avoid_: Fanfare, applause
