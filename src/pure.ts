@@ -42,3 +42,17 @@ export function coverFit(vw: number, vh: number, W: number, H: number): { x: num
   const k = Math.max(W / vw, H / vh), w = vw * k, h = vh * k;
   return { x: (W - w) / 2, y: (H - h) / 2, w, h };
 }
+
+// Bubble grid for a W x H Floor: about 0.28 * UNIT per cell, so 6 x 4 at 16:9. Bubble diameter is 0.8 of the smaller cell side.
+export function bubbleGrid(W: number, H: number): { cols: number; rows: number; cw: number; ch: number; d: number } {
+  const cell = 0.28 * Math.min(W, H);
+  const cols = Math.max(1, Math.round(W / cell)), rows = Math.max(1, Math.round(H / cell));
+  const cw = W / cols, ch = H / rows;
+  return { cols, rows, cw, ch, d: 0.8 * Math.min(cw, ch) };
+}
+
+// Pentatonic C D E G A over two octaves, low to high with the column.
+const PENTA = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99, 880];
+export function noteFreq(col: number, cols: number): number {
+  return PENTA[cols < 2 ? 0 : Math.round(col * (PENTA.length - 1) / (cols - 1))];
+}

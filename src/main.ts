@@ -7,6 +7,7 @@ import { contactsNow, detect, drawPreview, drawTestView } from './tracking';
 import { log, tag } from './report';
 import type { Game } from './game';
 import { aquarium, spreadFish } from './games/aquarium';
+import { bubblePopIt } from './games/bubble-pop-it';
 
 // ---------- Canvas sizing ----------
 function resize() {
@@ -19,7 +20,7 @@ function resize() {
 }
 window.addEventListener('resize', resize); resize();
 
-const games: Game[] = [aquarium];
+const games: Game[] = [aquarium, bubblePopIt];
 let active: Game | null = null; // null = Launcher
 let homeDwell = new Dwell(3, true);
 const publish = () => { (window as any).__activeGame = active ? active.id : null; $('game-aquarium').hidden = active !== aquarium; };

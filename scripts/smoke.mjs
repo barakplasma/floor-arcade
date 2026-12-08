@@ -61,12 +61,15 @@ try {
   const hold = async (x, y, ms) => {
     for (let t = 0; t < ms; t += 250) { await page.mouse.move(x + (t % 500 ? 4 : 0), y); await page.waitForTimeout(250); }
   };
-  const launchAquarium = async () => {
+  // Launcher tiles: side 0.35 * UNIT, gap 0.08 * UNIT, centred in a row, so tile i is at W/2 + (i - (n-1)/2) * (side+gap).
+  const launch = async i => {
+    const U = 720, step = 0.43 * U, x = 640 + (i - 0.5) * step;
     await page.mouse.move(100, 100);
-    await page.mouse.move(640, 360, { steps: 10 });
-    await hold(640, 360, 2500);
+    await page.mouse.move(x, 360, { steps: 10 });
+    await hold(x, 360, 2500);
     await page.waitForTimeout(500); // fade completes
   };
+  const launchAquarium = () => launch(0);
 
   if ((await active()) !== null) fail('page did not open on the Launcher');
   await launchAquarium();
@@ -93,6 +96,24 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);
   if ((await active()) !== null) fail('Esc did not return to the Launcher');
+  // Bubble Pop-It: launch from the second tile, pop bubbles by clicking, check pixels change.
+  await launch(1);
+  if ((await active()) !== 'bubble-pop-it') fail('Dwell on the Bubble Pop-It tile did not start it, got ' + (await active()));
+  await page.mouse.move(640, 5, { steps: 5 }); await page.waitForTimeout(300);
+  for (const [x, y] of [[213, 90], [640, 270], [1067, 450], [427, 630]]) {
+    const near = () => page.evaluate(({ x, y }) => {
+      const c = document.getElementById('stage'), k = c.width / c.clientWidth;
+      return Array.from(c.getContext('2d').getImageData((x - 40) * k, (y - 40) * k, 80 * k, 80 * k).data);
+    }, { x, y });
+    await page.mouse.move(x, y - 250); await page.waitForTimeout(100);
+    const b = await near();
+    await page.mouse.click(x, y); await page.waitForTimeout(150);
+    const a = await near();
+    if (b.every((v, i) => v === a[i])) fail('Bubble Pop-It: pixels near (' + x + ',' + y + ') did not change after the click');
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  if ((await active()) !== null) fail('Esc did not leave Bubble Pop-It');
 
   // Camera, hand tracker and frame time, inside the running Aquarium.
   await launchAquarium();
@@ -139,9 +160,9 @@ try {
   if (!(await clean())) fail('gear tap did not hide the panel');
   await pp.tap('#gear');
   if (await clean()) fail('second gear tap did not show the panel');
-  // Launcher tile centre is (50%, 50%): drive it with touch pointer events for 2.5 s.
+  // Aquarium tile centre is left of (50%, 50%) by half a tile step (0.215 * UNIT): drive it with touch pointer events for 2.5 s.
   await pp.evaluate(async () => {
-    const c = document.getElementById('stage'), x = innerWidth / 2, y = innerHeight / 2;
+    const c = document.getElementById('stage'), x = innerWidth / 2 - 0.215 * Math.min(innerWidth, innerHeight), y = innerHeight / 2;
     const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
     fire('pointerdown', 0);
     for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }
