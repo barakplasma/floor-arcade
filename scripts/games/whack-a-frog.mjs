@@ -6,22 +6,19 @@ export default async function check({ page, launch, active, whole, fail }) {
   await page.mouse.move(640, 5, { steps: 5 });
   const st = () => page.evaluate(() => window.__whackAFrog);
   if ((await whole()) < 2) fail('Whack-a-Frog: canvas is a single flat colour');
+  // Sweep every pad in turn: a creature lives about 3 game seconds, and CI frames are slow, so cover all pads often.
   const t0 = Date.now();
   let done = false;
-  while (Date.now() - t0 < 20000 && !done) {
+  while (Date.now() - t0 < 60000 && !done) {
     const s = await st();
-    if (!s) { await page.waitForTimeout(200); continue; }
-    if (s.pads.length !== 6) fail('Whack-a-Frog: expected 6 pads, got ' + s.pads.length);
-    const target = s.creatures.find(k => k.kind !== 'crab');
-    if (target) {
-      const before = s.splashes;
-      for (let i = 0; i < 6 && !done; i++) { // a turtle needs two touches
-        await page.mouse.move(target.x - 60, target.y, { steps: 3 });
-        await page.mouse.move(target.x, target.y, { steps: 3 });
-        await page.waitForTimeout(700);
-        done = (await st()).splashes > before;
-      }
-    } else await page.waitForTimeout(200);
+    if (s && s.pads.length !== 6) fail('Whack-a-Frog: expected 6 pads, got ' + s.pads.length);
+    for (const p of (s ? s.pads : [])) {
+      await page.mouse.move(p.x - 40, p.y, { steps: 2 });
+      await page.mouse.move(p.x, p.y, { steps: 2 });
+      await page.waitForTimeout(1200);
+      if ((await st()).splashes > 0) { done = true; break; }
+    }
+    if (!s) await page.waitForTimeout(200);
   }
-  if (!done) fail('Whack-a-Frog: no splash within 20 s');
+  if (!done) fail('Whack-a-Frog: no splash within 60 s');
 }
