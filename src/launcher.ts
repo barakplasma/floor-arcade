@@ -28,7 +28,7 @@ export function frame(c: CanvasRenderingContext2D, dt: number, _t: number, conta
   c.fillStyle = glow; c.fillRect(0, 0, W, H);
   drawContactGlow(c, contacts);
 
-  const side = 0.35 * UNIT, gap = 0.08 * UNIT;
+  const gap = 0.08 * UNIT, side = Math.min(0.35 * UNIT, (0.94 * W - (games.length - 1) * gap) / games.length); // shrink so the row fits a portrait Floor
   const x0 = (W - (games.length * side + (games.length - 1) * gap)) / 2, y = (H - side) / 2;
   let launch: Game | null = null;
   games.forEach((g, i) => {

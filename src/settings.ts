@@ -7,6 +7,7 @@ export const DEFAULTS = {
   cameraId: '',
   playerCapacity: 2,
   clipSeconds: 10,
+  pianoFollow: false,
   reportDsn: '', // Rustrak address (a Sentry DSN), set on the device only
 };
 export type Settings = typeof DEFAULTS;
@@ -34,7 +35,7 @@ for (const key of ['fishCount', 'fishSize', 'reach', 'speed', 'slapThresh', 'bgG
   const el = $(key) as HTMLInputElement; el.value = String(S[key]);
   el.addEventListener('input', () => { S[key] = parseFloat(el.value); save(); });
 }
-for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud'] as const) {
+for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pianoFollow'] as const) {
   const el = $(key) as HTMLInputElement; el.checked = S[key];
   el.addEventListener('change', () => { S[key] = el.checked; save(); });
 }
