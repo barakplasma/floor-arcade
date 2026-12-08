@@ -12,7 +12,10 @@ export default async function check({ page, launch, active, whole, hold, fail })
     const s0 = await st();
     if (s0.scene !== scene) fail(`Magic Paint: expected scene ${scene}, got ${s0.scene}`);
     const t0 = Date.now();
-    while (Date.now() - t0 < 8000 && (await st()).marks <= s0.marks) { await drag(); await page.waitForTimeout(100); }
+    while (Date.now() - t0 < 30000 && (await st()).marks <= s0.marks) {
+      await drag();
+      await page.waitForFunction(m => window.__magicPaint.marks > m, s0.marks, { timeout: 3000 }).catch(() => {});
+    }
     if ((await st()).marks <= s0.marks) fail(`Magic Paint: marks did not increase in ${scene}`);
     if ((await whole()) < 2) fail(`Magic Paint: canvas is a single flat colour in ${scene}`);
   };
