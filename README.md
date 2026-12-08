@@ -2,7 +2,7 @@
 
 An arcade of floor games for ages 0–5. A projector puts a game on the floor, a camera watches small hands and feet, and the children play by touching and stomping. This is a fork of [sistillisteph/tummy-time-aquarium](https://github.com/sistillisteph/tummy-time-aquarium). The first game, the Aquarium, is that project ported: fish swim to a reaching hand and scatter with a splash when it slaps the floor.
 
-So far it contains the Aquarium; more games are to come.
+Games so far: the Aquarium, and Bubble Pop-It (oversized glowing bubbles that pop with musical notes when touched or stomped, then gently refill). More games are to come.
 
 🎥 **See the original in action:** [watch the Instagram reel](https://www.instagram.com/reel/DfgbFkXxLg8/)
 

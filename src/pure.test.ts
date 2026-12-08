@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { associate, coverFit, solveHomography } from './pure';
+import { associate, bubbleGrid, coverFit, noteFreq, solveHomography } from './pure';
 
 const apply = (h: number[], [x, y]: number[]) => {
   const w = h[6] * x + h[7] * y + h[8];
@@ -77,5 +77,26 @@ describe('coverFit', () => {
     const r = coverFit(720, 1280, 800, 400);
     expect(r.w).toBe(800); expect(r.h).toBeGreaterThan(400); expect(r.y).toBeLessThan(0);
     expect(r.y + r.h / 2).toBeCloseTo(200);
+  });
+});
+
+describe('bubbleGrid', () => {
+  it('gives 6 x 4 at 16:9 with big bubbles', () => {
+    const g = bubbleGrid(1280, 720);
+    expect([g.cols, g.rows]).toEqual([6, 4]);
+    expect(g.d).toBeGreaterThanOrEqual(0.12 * 720);
+  });
+  it('keeps bubbles big on odd shapes', () => {
+    for (const [w, h] of [[400, 800], [3000, 500], [200, 200]]) expect(bubbleGrid(w, h).d).toBeGreaterThanOrEqual(0.12 * Math.min(w, h));
+  });
+});
+
+describe('noteFreq', () => {
+  it('rises left to right across the pentatonic scale', () => {
+    const f = [0, 1, 2, 3, 4, 5].map(c => noteFreq(c, 6));
+    expect(f).toEqual([...f].sort((a, b) => a - b));
+    expect(noteFreq(0, 6)).toBeCloseTo(261.63);
+    expect(noteFreq(5, 6)).toBeCloseTo(880);
+    expect(noteFreq(0, 1)).toBeCloseTo(261.63);
   });
 });
