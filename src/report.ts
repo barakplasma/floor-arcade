@@ -1,8 +1,9 @@
 import { S, $, save, video } from './settings';
 import { stats, selfFacing, FOOT_FAST } from './tracking';
+import { recordClip, clipSupported } from './clip';
 
 // The Sentry SDK is fetched only when a Rustrak address is set; until then every helper does nothing.
-// Never send pictures: numbers and text only.
+// Pictures leave only as a Clip, after a button press and a confirm.
 type Sdk = typeof import('@sentry/browser');
 let Sentry: Sdk | null = null;
 let cameraRan = false, sentThisStart = false, autoSent = 0;
@@ -69,11 +70,59 @@ export function note() {
 
 const el = $('reportDsn') as HTMLInputElement;
 el.value = S.reportDsn;
-el.addEventListener('change', () => { S.reportDsn = el.value.trim(); save(); });
+el.addEventListener('change', () => { S.reportDsn = el.value.trim(); save(); if (!Sentry) init(); });
 $('reportBtn').addEventListener('click', sendReport);
 $('noteBtn').addEventListener('click', note);
 
-if (S.reportDsn) {
+// ---------- Clip: opt-in video of the camera picture with tracker markers, sent to the owner's Rustrak ----------
+const clipBtn = $('clipBtn') as HTMLButtonElement, clipSel = $('clipSeconds') as HTMLSelectElement, clipStatus = $('clipStatus');
+let clipBusy = false, stopClip: (() => void) | null = null;
+const clipReady = () => !!(S.reportDsn && Sentry && stats.startedAt && video.srcObject);
+setInterval(() => {
+  if (clipBusy) return;
+  const ok = clipReady();
+  clipBtn.disabled = clipSel.disabled = !ok;
+  if (!clipSupported()) clipStatus.textContent = 'Clips are not supported on this browser';
+  else if (!ok) clipStatus.textContent = 'Needs a Rustrak address and a running camera';
+  else if (clipStatus.textContent?.startsWith('Needs')) clipStatus.textContent = '';
+}, 500);
+
+clipBtn.addEventListener('click', async () => {
+  if (stopClip) { stopClip(); return; } // "Stop and send"
+  const s = Sentry;
+  if (clipBusy || !s || !clipSupported() || !clipReady()) return;
+  if (!confirm('This sends a video with the camera picture to your Rustrak server. Send it?')) return;
+  clipBusy = true; clipSel.disabled = true;
+  try {
+    for (let left = 3; left > 0; left--) { clipStatus.textContent = `Starting in ${left} s`; await new Promise(r => setTimeout(r, 1000)); }
+    const seconds = S.clipSeconds;
+    const rec = recordClip(seconds, left => { clipStatus.textContent = `Recording ${left} s left`; });
+    stopClip = rec.stop; clipBtn.textContent = 'Stop and send'; $('recDot').hidden = false;
+    clipStatus.textContent = `Recording ${seconds} s left`;
+    const blob = await rec.done;
+    stopClip = null; clipBtn.textContent = 'Record a clip'; $('recDot').hidden = true;
+    clipStatus.textContent = 'Sending…';
+    const data = new Uint8Array(await blob.arrayBuffer());
+    s.withScope(scope => {
+      scope.setTag('clip', true);
+      scope.setContext('summary', summary());
+      scope.addAttachment({ filename: `clip-${new Date().toISOString()}.webm`, contentType: 'video/webm', data });
+      s.captureMessage('Session clip', 'info');
+    });
+    const ok = await s.flush(5000);
+    const mb = (data.length / 1e6).toFixed(1);
+    log('clip', { seconds, bytes: data.length });
+    clipStatus.textContent = !ok ? `Clip not confirmed by the server (${mb} MB)`
+      : data.length > 2e6 ? `Clip sent (${mb} MB). Your Rustrak server may refuse an attachment this big.` : `Clip sent (${mb} MB)`;
+  } catch (err) {
+    clipStatus.textContent = 'Clip failed: ' + ((err as Error).message || err);
+  } finally {
+    stopClip = null; clipBusy = false; clipBtn.textContent = 'Record a clip'; $('recDot').hidden = true;
+  }
+});
+
+function init() {
+  if (!S.reportDsn) return;
   import('@sentry/browser').then(sdk => {
     try {
       sdk.init({
@@ -85,6 +134,9 @@ if (S.reportDsn) {
       $('reportStatus').textContent = 'Reporting on';
     } catch { $('reportStatus').textContent = 'Reporting address not valid'; }
   }).catch(() => { $('reportStatus').textContent = 'Reporting could not load'; });
+}
+init();
+if (S.reportDsn) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && cameraRan && !sentThisStart && autoSent < 3) { sentThisStart = true; autoSent++; sendReport(); }
   });

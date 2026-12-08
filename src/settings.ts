@@ -6,6 +6,7 @@ export const DEFAULTS = {
   calib: null as Calib | null, // cam: 4 normalized camera points, proj: 4 normalized Floor points
   cameraId: '',
   playerCapacity: 2,
+  clipSeconds: 10,
   reportDsn: '', // Rustrak address (a Sentry DSN), set on the device only
 };
 export type Settings = typeof DEFAULTS;
@@ -40,6 +41,11 @@ for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud'] as c
 {
   const el = $('playerCapacity') as HTMLSelectElement; el.value = String(S.playerCapacity);
   el.addEventListener('change', () => { S.playerCapacity = parseInt(el.value, 10); save(); });
+}
+
+{
+  const el = $('clipSeconds') as HTMLSelectElement; el.value = String(S.clipSeconds);
+  el.addEventListener('change', () => { S.clipSeconds = parseInt(el.value, 10); save(); });
 }
 
 // The Test view off button shows only while Test view is on (it stays reachable when the panel is hidden)

@@ -56,6 +56,7 @@ let meterLevel = 0;
 export function contactsNow(now: number): Contact[] {
   const list: Contact[] = tracks.filter(t => now - t.seen < 250).map(t => {
     const c: Contact = { id: t.id, kind: t.kind, x: t.x, y: t.y, r: t.r, strike: t.strike };
+    if (t.strike) camStrikes.push({ x: t.cx, y: t.cy, at: now });
     t.strike = false; return c;
   });
   if (mouseHand) { // stays until the pointer leaves, so a still mouse can Dwell
@@ -290,6 +291,43 @@ export function drawPreview(now: number) {
   mark.style.left = (S.slapThresh / maxE * 100) + '%';
 }
 
+// Tracker markers shared by the Test view (Floor pixels) and the Clip (camera pixels): map turns normalized camera coordinates into the target canvas.
+type Ring = { x: number; y: number; r: number; kind: 'hand' | 'foot' | 'mouse' };
+function drawMarkers(c: CanvasRenderingContext2D, now: number, unit: number, map: (x: number, y: number) => [number, number], rings: Ring[], flashes: { x: number; y: number; at: number }[], dot: number) {
+  const dots = (lms: { x: number; y: number }[], color: string) => {
+    c.fillStyle = color;
+    for (const p of lms) { const [x, y] = map(p.x, p.y); c.beginPath(); c.arc(x, y, dot, 0, Math.PI * 2); c.fill(); }
+  };
+  for (const body of poses) dots(body, '#fff');
+  for (const d of handDets) dots(d.lm, '#7dffb0'); // every hand seen, also ones held above the Floor: those get dots but no ring
+
+  const color = { hand: '#3ddc84', foot: '#4aa3ff', mouse: '#999' };
+  c.lineWidth = 3;
+  for (const k of rings) { c.strokeStyle = color[k.kind]; c.beginPath(); c.arc(k.x, k.y, k.r, 0, Math.PI * 2); c.stroke(); }
+  c.font = `${Math.round(unit * 0.022)}px system-ui`; c.textAlign = 'center';
+  for (const s of flashes) {
+    const p = (now - s.at) / 300;
+    c.globalAlpha = 1 - p; c.strokeStyle = c.fillStyle = '#fff';
+    c.beginPath(); c.arc(s.x, s.y, unit * (0.05 + 0.1 * p), 0, Math.PI * 2); c.stroke();
+    c.fillText('Strike', s.x, s.y - unit * 0.16);
+  }
+  c.globalAlpha = 1; c.textAlign = 'start';
+}
+
+// Clip: markers drawn on the raw camera frame (no crop, no mirror). Returns each foot Contact's ankle visibility for the banner.
+let camStrikes: { x: number; y: number; at: number }[] = []; // normalized camera position, filled by contactsNow so a one-frame Strike is not missed
+export function drawClipMarkers(c: CanvasRenderingContext2D, now: number): string[] {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const live = tracks.filter(t => now - t.seen < 250);
+  const rings: Ring[] = live.map(t => ({ x: t.cx * vw, y: t.cy * vh, r: Math.max(vh * 0.03, t.size * 0.8), kind: t.kind }));
+  camStrikes = camStrikes.filter(s => now - s.at < 300);
+  drawMarkers(c, now, vh, (x, y) => [x * vw, y * vh], rings, camStrikes.map(s => ({ x: s.x * vw, y: s.y * vh, at: s.at })), 4);
+  return live.filter(t => t.kind === 'foot').map(t => {
+    for (const body of poses) for (const a of [27, 28]) if (body[a].x === t.cx && body[a].y === t.cy) return (body[a].visibility ?? 0).toFixed(2);
+    return '-';
+  });
+}
+
 // ---------- Test view: camera picture with tracking markers over the Game ----------
 let lastDraw = 0, fps = 0;
 export function drawTestView(c: CanvasRenderingContext2D, contacts: Contact[], now: number) {
@@ -303,28 +341,9 @@ export function drawTestView(c: CanvasRenderingContext2D, contacts: Contact[], n
   else c.drawImage(video, f.x, f.y, f.w, f.h);
   c.restore();
 
-  const dots = (lms: { x: number; y: number }[], color: string) => {
-    c.fillStyle = color;
-    for (const p of lms) { const [x, y] = camToScreen(p.x, p.y); c.beginPath(); c.arc(x, y, 3, 0, Math.PI * 2); c.fill(); }
-  };
-  for (const body of poses) dots(body, '#fff');
-  for (const d of handDets) dots(d.lm, '#7dffb0'); // every hand seen, also ones held above the Floor: those get dots but no ring
-
-  const color = { hand: '#3ddc84', foot: '#4aa3ff', mouse: '#999' };
-  c.lineWidth = 3;
-  for (const k of contacts) {
-    c.strokeStyle = color[k.kind]; c.beginPath(); c.arc(k.x, k.y, k.r, 0, Math.PI * 2); c.stroke();
-    if (k.strike) strikes.push({ x: k.x, y: k.y, at: now });
-  }
+  for (const k of contacts) if (k.strike) strikes.push({ x: k.x, y: k.y, at: now });
   strikes = strikes.filter(s => now - s.at < 300);
-  c.font = '16px system-ui'; c.textAlign = 'center';
-  for (const s of strikes) {
-    const p = (now - s.at) / 300;
-    c.globalAlpha = 1 - p; c.strokeStyle = c.fillStyle = '#fff';
-    c.beginPath(); c.arc(s.x, s.y, UNIT * (0.05 + 0.1 * p), 0, Math.PI * 2); c.stroke();
-    c.fillText('Strike', s.x, s.y - UNIT * 0.16);
-  }
-  c.globalAlpha = 1; c.textAlign = 'start';
+  drawMarkers(c, now, UNIT, camToScreen, contacts, strikes, 3);
 
   if (!S.testHud) return;
   const med = [...stats.detectMs].sort((a, b) => a - b)[stats.detectMs.length >> 1];

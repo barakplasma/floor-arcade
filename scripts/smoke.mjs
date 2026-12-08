@@ -142,6 +142,36 @@ try {
   }));
   console.log(`frame time over ${ft.n} frames: median ${ft.median.toFixed(1)} ms, p95 ${ft.p95.toFixed(1)} ms`);
 
+  // Clip: opt-in video sent to the owner's Rustrak. The envelope goes to this server and is captured, not sent anywhere else.
+  const envelopes = [];
+  await desktop.route('**/api/1/envelope/**', async route => {
+    envelopes.push(route.request().postDataBuffer()?.toString('latin1') ?? '');
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  await page.fill('#reportDsn', `http://abc@localhost:${PORT}/1`);
+  await page.dispatchEvent('#reportDsn', 'change');
+  await page.selectOption('#clipSeconds', '5');
+  await page.waitForFunction(() => !document.getElementById('clipBtn').disabled, null, { timeout: 15000, polling: 500 });
+  page.once('dialog', d => d.dismiss());
+  await page.click('#clipBtn');
+  await page.waitForTimeout(1000);
+  await page.clock.fastForward(10000);
+  await page.waitForTimeout(500);
+  if (envelopes.some(e => e.includes('clip-'))) fail('a clip was sent although the confirm was dismissed');
+  if ((await page.textContent('#clipBtn')) !== 'Record a clip') fail('dismissed confirm still started a clip');
+  page.once('dialog', d => d.accept());
+  await page.click('#clipBtn');
+  // The MediaRecorder runs in real time while the fake clock only moves when told: advance both together.
+  for (let i = 0; i < 16 && !envelopes.some(e => e.includes('clip-')); i++) { await page.clock.fastForward(1000); await page.waitForTimeout(1000); }
+  await page.waitForTimeout(1500);
+  const clipEnv = envelopes.find(e => e.includes('clip-'));
+  if (!clipEnv) fail('no envelope with a clip arrived');
+  else {
+    console.log(`clip envelope: ${clipEnv.length} bytes, status "${await page.textContent('#clipStatus')}"`);
+    if (!clipEnv.includes('video/webm')) fail('clip envelope has no video/webm');
+    if (clipEnv.length < 1000) fail('clip envelope is smaller than 1 kB');
+  }
+
   for (const e of errors) fail(e);
 
   // ---- Phone pass: Pixel 7 emulation, touch only ----
