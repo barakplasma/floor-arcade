@@ -2,7 +2,7 @@ import type { Game } from '../game';
 import type { Contact } from '../tracking';
 import { drawContactGlow } from '../tracking';
 import { view } from '../settings';
-import { bloop, say } from '../audio';
+import { bloop, cheer } from '../audio';
 import { spawnPoint, stepCreature, offFloor, type Creature } from '../bug-stomp-logic';
 import icon from '../assets/bug-stomp.webp';
 
@@ -94,7 +94,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, _t: number, contacts: Co
     stomped++; stars++;
     burst(k.x, k.y, hit.strike ? 35 : 25, KIND_HUE[k.kind]);
     if (sounds++ < 8) bloop(300 + stars * 40, 700 + stars * 60, hit.strike ? 0.3 : 0.2, 0.4);
-    if (stars >= MAX_STARS) { stars = 0; celebrate = 1.5; for (let i = 0; i < 4; i++) burst(Math.random() * view.W, Math.random() * view.H * 0.5, 15, i * 90); say('Hooray!'); }
+    if (stars >= MAX_STARS) { stars = 0; celebrate = 1.5; for (let i = 0; i < 4; i++) burst(Math.random() * view.W, Math.random() * view.H * 0.5, 15, i * 90); cheer(); }
     return false;
   });
 
