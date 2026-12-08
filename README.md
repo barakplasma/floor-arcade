@@ -73,6 +73,10 @@ The camera must see whole bodies, so mount it high and angled rather than straig
 - Settings and calibration save automatically.
 - Performance on a Chromebook has not been tested.
 
+## Light floors
+
+A projector can only add light, so on light grey tile dark or dull colours barely show. The games use bright, saturated colours with strong edges. *Floor brightness* (Normal, Bright by default, Extra bright) boosts the picture further; it is switched off in Test view. *Preview on a light floor* shows on a normal monitor roughly what the projection looks like on light tile. Darkening the room helps more than any setting.
+
 ## Reporting (optional)
 
 Off until a Rustrak address (a Sentry DSN) is pasted into the panel's Reporting field on that device. Then errors, timings, tracking numbers and notes you type are sent there. Camera pictures are never sent, except in a Clip (below). No address is stored in the repo or the built site.
