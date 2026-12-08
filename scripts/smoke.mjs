@@ -88,7 +88,7 @@ try {
   const toLauncher = async what => {
     await page.evaluate(() => document.activeElement.blur()); // keys are ignored while a checkbox has focus
     await page.keyboard.press('Escape');
-    await sleep(900);
+    await page.waitForFunction(() => window.__activeGame == null, null, { timeout: 5000 }).catch(() => {}); // slow runners need more than a fixed sleep
     if ((await active()) !== null) fail('Esc did not leave ' + what);
   };
 
