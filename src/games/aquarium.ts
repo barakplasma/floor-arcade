@@ -2,7 +2,8 @@ import type { Game } from '../game';
 import type { Contact } from '../tracking';
 import { drawContactGlow } from '../tracking';
 import { S, ctx, view, $ } from '../settings';
-import { bloop } from '../audio';
+import { bloop, note } from '../audio';
+import { themeOf, makePad, padStep, makeChest, chestState, type Pad, type Theme } from '../aquarium-logic';
 import icon from '../assets/aquarium.webp';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -56,7 +57,11 @@ class Fish {
   koi: Koi; girth: number; tailLen: number; z: number; swim: number; curv: number;
   patches: { color: string; blobs: { s: number; t: number; r: number }[] }[];
   phase: number; scared: number; excite: number; nibbleCd: number;
+  kind: string; color: string; fade = 0; lure = 0;
   constructor() {
+    const th = themeOf(S.aquariumTheme);
+    this.kind = th.kinds[Math.floor(Math.random() * th.kinds.length)];
+    this.color = th.colors.length ? th.colors[Math.floor(Math.random() * th.colors.length)] : '#fff';
     this.x = rand(0.15, 0.85) * view.W; this.y = rand(0.15, 0.85) * view.H;
     const a = rand(0, Math.PI * 2);
     this.vx = Math.cos(a); this.vy = Math.sin(a);
@@ -80,6 +85,7 @@ class Fish {
   update(dt: number, hands: Contact[], fish: Fish[]) {
     const L = this.L, base = view.UNIT * 0.12 * this.cruise * S.speed;
     let ax = 0, ay = 0;
+    this.fade = Math.min(1, this.fade + dt * 1.2); this.lure = Math.max(0, this.lure - dt);
 
     // Wander
     this.wander += rand(-1, 1) * 2.2 * dt;
@@ -285,6 +291,56 @@ class Fish {
   }
 }
 
+
+// ---------- Deep Sea and Outer Space creatures (drawn pointing along +x, then rotated to the heading) ----------
+function drawCreature(c: CanvasRenderingContext2D, f: Fish) {
+  const L = f.L, col = f.color, sw = f.swim, ph = f.phase;
+  c.save(); c.translate(f.x, f.y); c.lineJoin = 'round'; c.lineCap = 'round';
+  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = Math.max(2, L * 0.03);
+  if (f.kind === 'jelly') {
+    // bell pulses, tentacles trail behind
+    c.rotate(f.heading);
+    const pulse = 1 + 0.14 * Math.sin(ph * 0.9), r = L * 0.3;
+    for (let k = -2; k <= 2; k++) {
+      c.beginPath(); c.moveTo(-r * 0.2, k * r * 0.35);
+      for (let j = 1; j <= 5; j++) c.lineTo(-r * 0.2 - j * L * 0.1, k * r * 0.35 + Math.sin(ph * 0.8 - j * 0.9 + k) * L * 0.04);
+      c.stroke();
+    }
+    c.beginPath(); c.ellipse(0, 0, r * 0.8 * pulse, r * 1.1 / pulse, 0, -Math.PI / 2, Math.PI / 2, true);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.arc(r * 0.15, -r * 0.35, r * 0.2, 0, Math.PI * 2); c.fill();
+  } else if (f.kind === 'reef') {
+    c.rotate(f.heading);
+    const w = Math.sin(ph) * 0.25 * (0.4 + sw), l = L * 0.38;
+    c.beginPath(); c.moveTo(-l * 0.7, 0); c.lineTo(-l * 1.3, -l * 0.5 + w * l * 0.5); c.lineTo(-l * 1.3, l * 0.5 + w * l * 0.5); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(0, 0, l, l * 0.55, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = '#fff'; c.lineWidth = Math.max(2, L * 0.04);
+    c.beginPath(); c.moveTo(-l * 0.1, -l * 0.5); c.lineTo(-l * 0.1, l * 0.5); c.stroke();
+    c.fillStyle = '#10204a'; c.beginPath(); c.arc(l * 0.55, -l * 0.12, l * 0.1, 0, Math.PI * 2); c.fill();
+  } else if (f.kind === 'saucer') {
+    c.translate(0, Math.sin(ph * 0.5) * L * 0.02); c.rotate(Math.sin(ph * 0.4) * 0.12);
+    const r = L * 0.3;
+    c.fillStyle = '#baf3ff'; c.beginPath(); c.arc(0, -r * 0.12, r * 0.5, Math.PI, 0); c.fill(); c.stroke();
+    c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, r, r * 0.34, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#fff';
+    for (let k = -1; k <= 1; k++) { c.beginPath(); c.arc(k * r * 0.5, 0, r * 0.08, 0, Math.PI * 2); c.fill(); }
+  } else if (f.kind === 'rocket') {
+    c.rotate(f.heading); const l = L * 0.38;
+    const flame = 0.7 + 0.3 * Math.sin(ph * 3);
+    c.fillStyle = '#ffb02e'; c.beginPath(); c.moveTo(-l * 0.9, -l * 0.18); c.lineTo(-l * (1.3 + 0.5 * flame), 0); c.lineTo(-l * 0.9, l * 0.18); c.closePath(); c.fill();
+    c.fillStyle = col; c.beginPath(); c.moveTo(l, 0); c.quadraticCurveTo(l * 0.3, -l * 0.42, -l * 0.9, -l * 0.28); c.lineTo(-l * 0.9, l * 0.28); c.quadraticCurveTo(l * 0.3, l * 0.42, l, 0); c.fill(); c.stroke();
+    c.fillStyle = '#ff5a5a';
+    for (const k of [-1, 1]) { c.beginPath(); c.moveTo(-l * 0.3, k * l * 0.3); c.lineTo(-l * 0.95, k * l * 0.65); c.lineTo(-l * 0.9, k * l * 0.28); c.closePath(); c.fill(); c.stroke(); }
+    c.fillStyle = '#baf3ff'; c.beginPath(); c.arc(l * 0.25, 0, l * 0.15, 0, Math.PI * 2); c.fill();
+  } else { // comet
+    c.rotate(f.heading); const r = L * 0.13;
+    const g = c.createLinearGradient(0, 0, -L * 0.7, 0); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, -r); c.lineTo(-L * 0.7, -r * 0.2 + Math.sin(ph * 0.7) * r * 0.4); c.lineTo(-L * 0.7, r * 0.2 + Math.sin(ph * 0.7) * r * 0.4); c.lineTo(0, r); c.closePath(); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+
 let fish: Fish[] = [];
 function syncFishCount() {
   while (fish.length < S.fishCount) fish.push(new Fish());
@@ -345,8 +401,30 @@ const shadowCv = document.createElement('canvas'), shadowCtx = shadowCv.getConte
 
 const motes = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.6, 2.2), a: rand(0.08, 0.3), p: rand(0, 10), sp: rand(0.003, 0.012) }));
 
-function drawWater(c: CanvasRenderingContext2D, t: number) {
+const stars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.8, 2.6), p: rand(0, 10) }));
+
+function drawWater(c: CanvasRenderingContext2D, t: number, th: Theme) {
   const g = S.bgGlow;
+  if (th.name !== 'koi') {
+    const gr = c.createRadialGradient(view.W * 0.5, view.H * 0.4, 0, view.W * 0.5, view.H * 0.5, Math.hypot(view.W, view.H) * 0.6);
+    gr.addColorStop(0, `rgb(${th.bgIn.join(',')})`);
+    gr.addColorStop(1, `rgb(${th.bgOut.join(',')})`);
+    c.fillStyle = gr; c.fillRect(0, 0, view.W, view.H);
+    if (th.name === 'space') {
+      for (const s of stars) {
+        c.fillStyle = `rgba(255,255,255,${0.55 + 0.45 * Math.sin(t * 1.5 + s.p)})`;
+        c.beginPath(); c.arc(s.x * view.W, s.y * view.H, s.r, 0, Math.PI * 2); c.fill();
+      }
+    } else { // light rays swaying down from the surface
+      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(160,235,255,${0.04 + 0.12 * g})`;
+      for (let i = 0; i < 5; i++) {
+        const x = (i + 0.5) / 5 * view.W + Math.sin(t * 0.3 + i * 2) * view.UNIT * 0.1, w = view.UNIT * 0.09, sh = Math.sin(t * 0.2 + i) * w;
+        c.beginPath(); c.moveTo(x - w * 0.3, 0); c.lineTo(x + w * 0.3, 0); c.lineTo(x + w * 2 + sh, view.H); c.lineTo(x - w * 2 + sh, view.H); c.closePath(); c.fill();
+      }
+      c.restore();
+    }
+    return;
+  }
   const grd = c.createRadialGradient(view.W * 0.5, view.H * 0.45, 0, view.W * 0.5, view.H * 0.5, Math.hypot(view.W, view.H) * 0.6);
   grd.addColorStop(0, `rgb(${Math.round(30 + 30 * g)},${Math.round(140 + 50 * g)},${Math.round(165 + 40 * g)})`);
   grd.addColorStop(1, `rgb(${Math.round(10 + 15 * g)},${Math.round(90 + 40 * g)},${Math.round(120 + 30 * g)})`);
@@ -384,9 +462,62 @@ function drawMotes(c: CanvasRenderingContext2D, t: number) {
 
 const prevIds = new Set<number>();
 
+// ---------- Pads, chest, treasure ----------
+const pads: Pad[] = [makePad(0.2, 0.28, 0), makePad(0.8, 0.3, 2), makePad(0.3, 0.62, 4), makePad(0.74, 0.6, 1)];
+const chest = makeChest();
+const bits: { x: number; y: number; vx: number; vy: number; age: number; life: number; color: string; r: number }[] = [];
+const BIT_COLORS = ['#ffd84a', '#ff6fd8', '#5cf0ff', '#7dff8a', '#ffffff'];
+const stats = { theme: 'koi', chestOpens: 0, padTouches: 0, chest: { x: 0, y: 0 }, pads: [] as { x: number; y: number }[] };
+(window as any).__aquarium = stats;
+let curTheme = '';
+const timers = new Set<number>();
+
+function drawPad(c: CanvasRenderingContext2D, p: Pad, th: Theme, R: number) {
+  c.save();
+  const s = 1 - 0.12 * p.dip, sq = 1 - 0.28 * p.dip; // dipping shrinks it; tilting squashes it along the push
+  c.translate(p.x, p.y); c.rotate(p.tiltDir); c.scale(sq, 1); c.rotate(-p.tiltDir); c.scale(s, s);
+  c.lineWidth = Math.max(2, R * 0.06); c.lineJoin = 'round';
+  if (th.pad === 'lily') {
+    c.fillStyle = '#5fe06a'; c.strokeStyle = '#d6ffb0';
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, 0.35, Math.PI * 2 - 0.35); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = Math.max(1, R * 0.03);
+    c.beginPath(); for (let k = 1; k < 5; k++) { c.moveTo(0, 0); c.lineTo(Math.cos(0.35 + k * 1.1) * R * 0.8, Math.sin(0.35 + k * 1.1) * R * 0.8); } c.stroke();
+    c.fillStyle = '#ff9bd8'; c.beginPath(); c.arc(R * 0.35, -R * 0.3, R * 0.17, 0, Math.PI * 2); c.fill();
+  } else if (th.pad === 'coral') {
+    c.fillStyle = '#ff7a9a'; c.strokeStyle = '#ffd0dc';
+    for (let k = 0; k < 6; k++) { const a = k * 1.047; c.beginPath(); c.arc(Math.cos(a) * R * 0.55, Math.sin(a) * R * 0.55, R * 0.5, 0, Math.PI * 2); c.fill(); c.stroke(); }
+    c.fillStyle = '#ffb02e'; c.beginPath(); c.arc(0, 0, R * 0.4, 0, Math.PI * 2); c.fill();
+  } else {
+    const g = c.createRadialGradient(-R * 0.3, -R * 0.3, R * 0.1, 0, 0, R);
+    g.addColorStop(0, '#ffe9a0'); g.addColorStop(1, '#ff7a3c');
+    c.fillStyle = g; c.strokeStyle = '#ffd0a0'; c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = '#7dfff0'; c.lineWidth = Math.max(2, R * 0.08); c.beginPath(); c.ellipse(0, 0, R * 1.4, R * 0.4, -0.4, 0, Math.PI * 2); c.stroke();
+  }
+  c.restore();
+}
+
+function drawChest(c: CanvasRenderingContext2D, th: Theme, x: number, y: number, w: number, lid: number, t: number) {
+  const h = w * 0.55, ch = th.chest;
+  c.save(); c.translate(x, y); c.lineWidth = Math.max(2, w * 0.04); c.lineJoin = 'round'; c.strokeStyle = '#fff4c8';
+  if (lid > 0.02) { // glow spills out when open
+    const g = c.createRadialGradient(0, -h * 0.5, 0, 0, -h * 0.5, w * 0.9);
+    g.addColorStop(0, ch.glow); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalAlpha = lid * (0.7 + 0.2 * Math.sin(t * 6)); c.fillStyle = g; c.fillRect(-w, -h * 1.9, w * 2, w * 1.8); c.globalAlpha = 1;
+  }
+  c.fillStyle = ch.body; c.beginPath(); c.roundRect(-w / 2, -h, w, h, w * 0.06); c.fill(); c.stroke();
+  c.fillStyle = ch.band; c.fillRect(-w * 0.07, -h, w * 0.14, h);
+  c.fillStyle = ch.glow; c.beginPath(); c.arc(0, -h * 0.6, w * 0.07, 0, Math.PI * 2); c.fill(); // the lock
+  c.save(); c.translate(-w / 2, -h); c.rotate(-lid * 1.2); // lid hinges at the back
+  c.fillStyle = ch.body; c.beginPath(); c.roundRect(0, -h * 0.45, w, h * 0.45, w * 0.06); c.fill(); c.stroke();
+  c.fillStyle = ch.band; c.fillRect(w * 0.43, -h * 0.45, w * 0.14, h * 0.45);
+  c.restore(); c.restore();
+}
+
 function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Contact[]) {
   const { UNIT } = view;
-  drawWater(c, t);
+  const th = themeOf(S.aquariumTheme);
+  if (curTheme !== th.name) { curTheme = th.name; fish = []; syncFishCount(); } // a new theme restarts the creatures, which fade in
+  drawWater(c, t, th);
   drawContactGlow(c, contacts);
 
   for (const h of contacts) {
@@ -397,12 +528,44 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
   }
   prevIds.clear(); for (const h of contacts) prevIds.add(h.id);
 
-  for (const f of fish) f.update(dt, contacts, fish);
+  // pads: floating and pushable; fish ignore them
+  const R = UNIT * 0.09, hands = contacts.map(h => ({ x: h.x, y: h.y, r: h.r }));
+  for (const p of pads) {
+    p.rx = p.fx * view.W; p.ry = p.fy * view.H;
+    if (p.x === 0 && p.y === 0) { p.x = p.rx; p.y = p.ry; }
+    if (padStep(p, Math.min(dt, 0.1), hands, R)) {
+      stats.padTouches++; ripples.push({ x: p.x, y: p.y, age: 0, size: 0.6 }); spawnBubbles(p.x, p.y, 4, 0.5);
+      bloop(420, 260, 0.18, 0.2); bloop(900 + Math.random() * 300, 1500, 0.06, 0.08, 0.05);
+    }
+    drawPad(c, p, th, R);
+  }
+  // chest in the lower third; a held Contact opens it
+  const cw = UNIT * 0.14, cx = view.W * 0.5, cy = view.H * 0.88;
+  const onChest = contacts.some(h => Math.abs(h.x - cx) < cw * 0.6 + h.r * 0.3 && h.y > cy - cw * 0.8 - h.r * 0.3 && h.y < cy + h.r * 0.3);
+  if (chestState(chest, Math.min(dt, 0.1), onChest)) {
+    stats.chestOpens++;
+    for (let i = 0; i < 20; i++) bits.push({ x: cx + rand(-0.4, 0.4) * cw, y: cy - cw * 0.5, vx: rand(-0.25, 0.25) * UNIT, vy: -rand(0.15, 0.55) * UNIT, age: 0, life: rand(1, 2), color: BIT_COLORS[i % BIT_COLORS.length], r: rand(0.012, 0.022) * UNIT });
+    if (bits.length > 60) bits.splice(0, bits.length - 60);
+    spawnBubbles(cx, cy - cw * 0.5, 8, 0.6);
+    [660, 830, 990, 1320].forEach((f, i) => { const id = window.setTimeout(() => { timers.delete(id); note(f, 0.5, 0.18); }, i * 90); timers.add(id); }); // rising chime
+    for (const f of fish.slice().sort(() => Math.random() - 0.5).slice(0, 3)) f.lure = 4; // a few fish swim up to look
+  }
+  drawChest(c, th, cx, cy, cw, chest.lid, t);
+  const lureC = [{ id: -1, kind: 'hand', x: cx, y: cy - cw * 0.5, r: cw * 0.5, strike: false } as Contact];
+  for (const f of fish) f.update(dt, f.lure > 0 ? lureC : contacts, fish);
   // fish nearer the surface (higher z) are drawn on top
   const geoms = fish.map(f => [f, f.geometry()] as [Fish, ReturnType<Fish['geometry']>]).sort((a, b) => a[0].z - b[0].z);
-  drawShadows(c, geoms);
-  for (const [f, g] of geoms) f.draw(c, g);
-  drawMotes(c, t);
+  if (th.name === 'koi') drawShadows(c, geoms);
+  for (const [f, g] of geoms) { c.globalAlpha = f.fade; if (th.name === 'koi') f.draw(c, g); else drawCreature(c, f); c.globalAlpha = 1; }
+  if (th.name !== 'space') drawMotes(c, t);
+  for (let i = bits.length - 1; i >= 0; i--) { // coins and gems
+    const b = bits[i]; b.age += dt;
+    if (b.age > b.life) { bits.splice(i, 1); continue; }
+    b.vy += UNIT * 0.3 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    c.globalAlpha = 1 - b.age / b.life; c.fillStyle = b.color; c.strokeStyle = '#fff'; c.lineWidth = 2;
+    c.beginPath(); c.arc(b.x, b.y, b.r, 0, Math.PI * 2); c.fill(); c.stroke(); c.globalAlpha = 1;
+  }
+  stats.theme = th.name; stats.chest.x = cx; stats.chest.y = cy - cw * 0.3; stats.pads = pads.map(p => ({ x: p.x, y: p.y }));
 
   // ripples
   for (let i = ripples.length - 1; i >= 0; i--) {
@@ -444,7 +607,7 @@ export const aquarium: Game = {
   id: 'aquarium',
   title: 'Aquarium',
   icon,
-  start() { syncFishCount(); $('fishCount').addEventListener('input', onFishCount); },
-  stop() { $('fishCount').removeEventListener('input', onFishCount); },
+  start() { curTheme = ''; chest.phase = 'closed'; chest.hold = 0; chest.lid = 0; bits.length = 0; syncFishCount(); $('fishCount').addEventListener('input', onFishCount); },
+  stop() { $('fishCount').removeEventListener('input', onFishCount); timers.forEach(clearTimeout); timers.clear(); bits.length = 0; },
   frame,
 };
