@@ -14,11 +14,12 @@ No failure states, no game over, no lives, no text on the Floor (cues via `say()
 
 ## Architecture (src/)
 
-- `main.ts`: boot, camera, Game list (after task 14: `src/games/index.ts` auto-collects with `import.meta.glob`).
+- `main.ts`: boot, camera. The Game list is `src/games/index.ts`, which auto-collects `src/games/*.ts` with `import.meta.glob`; a new Game is one file there, one `*-logic.ts` (+ test) in `src/`, and one `scripts/games/<id>.mjs` smoke file.
 - `game.ts`: `Game { id, title, icon, start(), stop(), frame(c, dt, t, contacts) }`.
 - `tracking.ts`: MediaPipe HandLandmarker + PoseLandmarker (lite, GPU delegate), builds `Contact = { id, kind: 'hand'|'foot'|'mouse', x, y, r, strike }`, Foot Strike logic, `drawContactGlow`, fetch guard.
 - `floor-rule.ts`: feet always count (ankle visibility >= 0.5); a hand with a detected body counts only at/below knee height; a hand with no body always counts.
-- `dwell.ts` (hold-to-activate), `launcher.ts` (tile grid, Home tile), `calibration.ts` (4-point homography), `settings.ts` (persisted `S`), `audio.ts` (`bloop`, `note`, `drum`, `say`; all synthesised), `pure.ts` (pure helpers with tests), `booth.ts` (Take state machine), `clip.ts` + `report.ts` (opt-in reporting and video clips), `games/*.ts`.
+- `dwell.ts` (hold-to-activate), `launcher.ts` (tile grid, Home tile), `calibration.ts` (4-point homography), `settings.ts` (persisted `S`), `audio.ts` (`bloop`, `note`, `drum`, `cheer`, `say`; all synthesised; `cheer()` replaced the spoken Hooray), `emoji.ts` (`drawEmoji`, `emojiDisc`: emoji on a bright outlined disc so it projects on light tile), `pure.ts` (pure helpers with tests), `booth.ts` (Take state machine), `clip.ts` + `report.ts` (opt-in reporting and video clips), `games/*.ts`.
+- The canvas is `100%` of the visible viewport, never `100vh` (mobile browser bars hid the bottom goal).
 - Sizes are fractions of `view.UNIT`; positions of `view.W` / `view.H`.
 - Test hooks on `window`: `__activeGame`, `__booth`, `__boothSeen`, `__takeSize`, `__pianoGlow`, and each Game's `__<camelCaseId>` state object.
 
@@ -51,13 +52,22 @@ Optional, opt-in, to a self-hosted Sentry-compatible tracker (Rustrak) configure
 
 ## State of the work
 
-Merged on `main`: Aquarium, Bubble Pop-It (#6), Floor Piano (#7), Session clips (#8), Bright floor (#9), Photo Booth (#10), E2E-race fix (#11), MediaPipe logging block (#4), CI E2E (#5).
-In flight: task 14 (Game registry, Launcher grid, per-Game smoke files). Briefs 15-23 written: Toddler Soccer, Laser Sweep, Whack-a-Frog, Lava Islands, Bug Stomp, Magic Paint and Leaf Swirl, Colour Spots (never call it Twister, trademark), Sorter, Aquarium themes/lily pads/chests. Run them in waves of about 3 agents after task 14 merges.
+All on `main`, twelve Launcher tiles, one PR each (all briefs 09-23 are done):
+Aquarium (themes Koi Pond / Deep Sea / Outer Space, tilting lily pads, treasure chest), Bubble Pop-It, Floor Piano (emoji drum pads, audible kick on phones), Photo Booth, Toddler Soccer, Whack-a-Frog, Colour Spots, Lava Islands, Bug Stomp, Sorter (colour and shape), Laser Sweep, Magic Paint and Leaf Swirl.
+Infra on `main`: Game registry and Launcher grid (#13), per-Game smoke files in `scripts/games/<id>.mjs`, CI with two parallel smoke parts (`SMOKE_PART=core|games`), Playwright cache, `concurrency` that cancels superseded PR runs, README Games bullet list (add one line at the end), `src/emoji.ts`, synthesised `cheer()`, mobile viewport fix, Session clips, Bright floor, MediaPipe logging block.
+Laser Sweep (#22) started as an agent-WIP commit; it has since had a code read plus unit, build and smoke runs, but its feel is untested with real children.
+
+## Smoke-writing rules (learned the hard way)
+
+- Wait on Game state (`window.__<camelCaseId>`), never on fixed sleeps or transient visuals.
+- CI renders about 550 ms per frame and `dt` is capped at 0.1 s, so game time runs far slower than wall time: size timeouts and expected progress for that.
+- Kill previews by PID (`kill <pid>`), not `pkill -f`, when several agents share a machine; use a unique `PORT`.
+- Known flake to investigate: the Photo Booth check failed once on an extra trailing `counting` state in the recorded phase history. Compare the history as an ordered subsequence, or find why a second countdown starts.
 
 ## Unverified (be honest about this)
 
-Real audio (headless cannot judge sound), real projector, real camera and children, foot Strike reliability, Photo Booth MediaRecorder fallback, non-Chromium browsers, whether the tracker stored a clip-sized attachment, the new Games' feel with real children. Photo Booth Takes live in memory only; a future local-device save is wanted, never a third-party server.
+Real audio (headless cannot judge sound), real projector, real camera and children, foot Strike reliability, Photo Booth MediaRecorder fallback, non-Chromium browsers, whether the tracker stored a clip-sized attachment, the feel of every new Game with real children, sound of `cheer()` and the other synthesised audio, how the emoji art looks when projected on the tile. Photo Booth Takes live in memory only; a future local-device save is wanted, never a third-party server.
 
 ## Future
 
-Local-device save for Photo Booth; tracking trace + Lab mode; floor-motion Contacts; brighter Launcher icons; optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
+Local-device save for Photo Booth; tracking trace + Lab mode; floor-motion Contacts; brighter Launcher icons; fix the Photo Booth smoke flake; tune Games after play with real children; optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
