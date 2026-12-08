@@ -26,8 +26,9 @@ No failure states, no game over, no lives, no text on the Floor (cues via `say()
 ## Tracking facts (from real sessions)
 
 - Feet and stomp barely worked; hands worked better (adult hands more than children's). Body found only 25-40 % of frames, foot ~10 %, on a Chromebook with GPU models: a tracking problem, not lag. Crawling toddlers are not seen as bodies by the upright pose model; feet are small; the projector is often occluded by the children's bodies; projection was washed out on the light tile (partly fixed by Bright floor).
+- Floor motion (opt-in Setting `floorMotion`, default off, `src/motion.ts`): ~15 Hz frame difference of an 80x45 greyscale camera picture inside the Calibration area, up to 4 blobs become Contacts of kind `motion` (ids from 1000000, never `strike`); a frame where >40 % of the area changes is ignored. Unit-tested on synthetic frames only; NOT verified with a real camera or children (thresholds 24 grey levels, min blob 6 cells are guesses; it also reacts to shadows and the projector's own light).
 - Therefore: feet/Strike are a bonus, never required. Prefer many large spread-out targets. Never depend on a Contact persisting between frames (track by `contact.id`, expire stale ids).
-- Ideas approved in principle, not built: numbers-only tracking trace + Lab mode (scripted trials with ground truth); floor-motion Contacts (frame difference inside the Calibration area); try pose full model / lower ankle visibility / more frequent pose; brighter Launcher icons with light backgrounds.
+- Ideas approved in principle, not built: numbers-only tracking trace + Lab mode (scripted trials with ground truth); try pose full model / lower ankle visibility / more frequent pose; brighter Launcher icons with light backgrounds.
 
 ## Workflow
 
@@ -70,4 +71,4 @@ Real audio (headless cannot judge sound), real projector, real camera and childr
 
 ## Future
 
-Local-device save for Photo Booth; tracking trace + Lab mode; floor-motion Contacts; brighter Launcher icons; fix the Photo Booth smoke flake; tune Games after play with real children; optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).
+Local-device save for Photo Booth; tracking trace + Lab mode; brighter Launcher icons; fix the Photo Booth smoke flake; tune Games after play with real children (and floor-motion thresholds); optional source-map upload secrets (`SENTRY_URL`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`).

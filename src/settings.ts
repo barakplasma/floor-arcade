@@ -8,6 +8,7 @@ export const DEFAULTS = {
   playerCapacity: 2,
   clipSeconds: 10,
   pianoFollow: false,
+  floorMotion: false, // opt-in: moving blobs inside the Calibration area become extra Contacts
   aquariumTheme: 'koi',
   reportDsn: '', // Rustrak address (a Sentry DSN), set on the device only
 };
@@ -36,7 +37,7 @@ for (const key of ['fishCount', 'fishSize', 'reach', 'speed', 'slapThresh', 'bgG
   const el = $(key) as HTMLInputElement; el.value = String(S[key]);
   el.addEventListener('input', () => { S[key] = parseFloat(el.value); save(); });
 }
-for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pianoFollow', 'tilePreview'] as const) {
+for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pianoFollow', 'tilePreview', 'floorMotion'] as const) {
   const el = $(key) as HTMLInputElement; el.checked = S[key];
   el.addEventListener('change', () => { S[key] = el.checked; save(); });
 }

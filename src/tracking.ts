@@ -4,6 +4,7 @@ import { audio } from './audio';
 import { associate, coverFit } from './pure';
 import { floorDetections } from './floor-rule';
 import { log, tag, failure, timed, summary, cameraStarted } from './report';
+import { MOTION_H, MOTION_W, motionStep, polyMask, type MotionTrack } from './motion';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
 // MediaPipe's task runtime posts usage numbers to Google every minute; this arcade must make no outside requests.
@@ -13,7 +14,7 @@ window.fetch = (input, init) => /odml\.pa\.googleapis\.com/.test(String(input in
 
 export type Contact = {
   id: number;
-  kind: 'hand' | 'foot' | 'mouse';
+  kind: 'hand' | 'foot' | 'mouse' | 'motion';
   x: number; y: number;   // Floor position, CSS pixels
   r: number;              // radius, CSS pixels
   strike: boolean;        // true only on the frame a Strike fires
@@ -49,7 +50,9 @@ type MouseHand = { id: number; x: number; y: number; r: number; seen: number; st
 
 let tracks: Track[] = [];            // camera hand tracks
 let mouseHand: MouseHand | null = null; // mouse test hand
-let nextId = 1;                      // track ids; the mouse is 0
+let nextId = 1;
+type MotionContact = MotionTrack & { x: number; y: number; r: number };
+let motionTracks: MotionContact[] = [];                      // track ids; the mouse is 0
 let meterLevel = 0;
 
 // Each Contact's strike flag is read once, then cleared, so it is true for exactly one frame.
@@ -59,6 +62,7 @@ export function contactsNow(now: number): Contact[] {
     if (t.strike) camStrikes.push({ x: t.cx, y: t.cy, at: now });
     t.strike = false; return c;
   });
+  for (const m of motionTracks) if (now - m.seen < 250) list.push({ id: m.id, kind: 'motion', x: m.x, y: m.y, r: m.r, strike: false });
   if (mouseHand) { // stays until the pointer leaves, so a still mouse can Dwell
     list.push({ id: mouseHand.id, kind: 'mouse', x: mouseHand.x, y: mouseHand.y, r: mouseHand.r, strike: mouseHand.strike });
     mouseHand.strike = false;
@@ -76,7 +80,7 @@ export function drawContactGlow(c: CanvasRenderingContext2D, contacts: Contact[]
     c.fillStyle = g; c.beginPath(); c.arc(h.x, h.y, r, 0, Math.PI * 2); c.fill();
     // White disc and a saturated ring so a Contact still shows on a light floor
     c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(h.x, h.y, r * 0.35, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = h.kind === 'hand' ? '#00e5ff' : h.kind === 'foot' ? '#ffe600' : '#ffffff'; c.lineWidth = 0.012 * view.UNIT;
+    c.strokeStyle = h.kind === 'hand' ? '#00e5ff' : h.kind === 'foot' ? '#ffe600' : h.kind === 'motion' ? '#ff8cff' : '#ffffff'; c.lineWidth = 0.012 * view.UNIT;
     c.beginPath(); c.arc(h.x, h.y, r * 0.35, 0, Math.PI * 2); c.stroke();
   }
 }
@@ -254,7 +258,33 @@ setInterval(() => { if (stats.startedAt) log('tracking', summary()); }, 30000);
 $('startBtn').addEventListener('click', startCamera);
 $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
 
+// ---------- Floor motion (opt-in): frame difference on a small greyscale picture, inside the Calibration area, ~15 Hz ----------
+const mCanvas = document.createElement('canvas'); mCanvas.width = MOTION_W; mCanvas.height = MOTION_H;
+const mctx = mCanvas.getContext('2d', { willReadFrequently: true })!;
+let mPrev: Uint8Array | null = null, mMask = new Uint8Array(MOTION_W * MOTION_H).fill(1), mMaskKey = '', mLast = 0;
+const mId = { v: 0 };
+function detectMotion(now: number) {
+  if (!S.floorMotion) { motionTracks = []; mPrev = null; return; }
+  if (now - mLast < 66 || video.readyState < 2) return;
+  mLast = now;
+  const poly = S.testView ? [] : S.calib?.cam ?? [], key = JSON.stringify(poly);
+  if (key !== mMaskKey) { mMaskKey = key; mMask = polyMask(MOTION_W, MOTION_H, poly); }
+  mctx.drawImage(video, 0, 0, MOTION_W, MOTION_H); // the downscale is also the blur
+  const px = mctx.getImageData(0, 0, MOTION_W, MOTION_H).data, cur = new Uint8Array(MOTION_W * MOTION_H);
+  for (let i = 0; i < cur.length; i++) cur[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8;
+  if (mPrev) {
+    const { UNIT } = view;
+    motionTracks = motionStep(mPrev, cur, mMask, motionTracks, now, mId).map(t => {
+      const [x, y] = camToScreen(t.cx, t.cy), rn = Math.sqrt(t.area / Math.PI) / MOTION_W;
+      const [ex, ey] = camToScreen(t.cx + rn, t.cy);
+      return { ...t, x, y, r: Math.max(UNIT * 0.06, Math.hypot(ex - x, ey - y)) };
+    });
+  }
+  mPrev = cur;
+}
+
 export function detect(now: number) {
+  detectMotion(now);
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
   // one model per video frame: hand, pose, hand, pose
@@ -296,7 +326,7 @@ export function drawPreview(now: number) {
 }
 
 // Tracker markers shared by the Test view (Floor pixels) and the Clip (camera pixels): map turns normalized camera coordinates into the target canvas.
-type Ring = { x: number; y: number; r: number; kind: 'hand' | 'foot' | 'mouse' };
+type Ring = { x: number; y: number; r: number; kind: Contact['kind'] };
 function drawMarkers(c: CanvasRenderingContext2D, now: number, unit: number, map: (x: number, y: number) => [number, number], rings: Ring[], flashes: { x: number; y: number; at: number }[], dot: number) {
   const dots = (lms: { x: number; y: number }[], color: string) => {
     c.fillStyle = color;
@@ -305,7 +335,7 @@ function drawMarkers(c: CanvasRenderingContext2D, now: number, unit: number, map
   for (const body of poses) dots(body, '#fff');
   for (const d of handDets) dots(d.lm, '#7dffb0'); // every hand seen, also ones held above the Floor: those get dots but no ring
 
-  const color = { hand: '#3ddc84', foot: '#4aa3ff', mouse: '#999' };
+  const color = { hand: '#3ddc84', foot: '#4aa3ff', mouse: '#999', motion: '#ff8cff' };
   c.lineWidth = 3;
   for (const k of rings) { c.strokeStyle = color[k.kind]; c.beginPath(); c.arc(k.x, k.y, k.r, 0, Math.PI * 2); c.stroke(); }
   c.font = `${Math.round(unit * 0.022)}px system-ui`; c.textAlign = 'center';
