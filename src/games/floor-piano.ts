@@ -8,6 +8,7 @@ import icon from '../assets/floor-piano.webp';
 
 const FREQS = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25]; // C4 to C5
 const KEY_HUES = [0, 30, 55, 120, 175, 215, 265, 310];
+const PAD_EMOJI = ['🥁', '🪘', '🔔', '👏']; // kick, snare, hat, clap
 const PAD_COLORS = ['#ff3b3b', '#3b8bff', '#ffd23f', '#35e06b']; // circle, square, triangle, star
 // Twinkle Twinkle Little Star, first 16 notes, as key indexes
 const MELODY = [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0, 4, 4];
@@ -24,14 +25,6 @@ const keyColor = (i: number, l: number, a: number) => `hsla(${KEY_HUES[i]},90%,$
 function padLayout() {
   const { W, H, UNIT } = view, h = 0.12 * UNIT;
   return [0, 1, 2, 3].map(i => ({ x: W * (i + 0.5) / 4, y: H * (5 / 6), h }));
-}
-
-function shape(c: CanvasRenderingContext2D, i: number, x: number, y: number, h: number) {
-  c.beginPath();
-  if (i === 0) c.arc(x, y, h, 0, 6.2832);
-  else if (i === 1) c.roundRect(x - h, y - h, 2 * h, 2 * h, h * 0.2);
-  else if (i === 2) { c.moveTo(x, y - h); c.lineTo(x + h, y + h * 0.8); c.lineTo(x - h, y + h * 0.8); c.closePath(); }
-  else { for (let k = 0; k < 10; k++) { const r = k % 2 ? h * 0.45 : h, a = -1.5708 + k * 0.6283; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
 }
 
 function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Contact[]) {
@@ -79,8 +72,9 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
   }
   pads.forEach((p, i) => {
     c.save(); c.shadowColor = PAD_COLORS[i]; c.shadowBlur = UNIT * 0.03; c.fillStyle = PAD_COLORS[i]; c.globalAlpha = 0.85;
-    shape(c, i, p.x, p.y, p.h); c.fill();
+    c.beginPath(); c.arc(p.x, p.y, p.h, 0, 6.2832); c.fill();
     c.strokeStyle = '#fff'; c.lineWidth = UNIT * 0.01; c.stroke(); c.restore();
+    c.font = `${p.h * 1.5}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(PAD_EMOJI[i], p.x, p.y + p.h * 0.05);
   });
 
   ripples = ripples.filter(r => (r.age += dt) < RIPPLE);
