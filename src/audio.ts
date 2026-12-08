@@ -65,6 +65,12 @@ export function drum(i: number, vol: number) {
   else { burst(a, t, 0.04, v, 'bandpass', 1500); burst(a, t + 0.03, 0.12, v, 'bandpass', 1500); }
 }
 
+// Soft ice crunch: a short filtered noise burst.
+export function crunch(vol: number) {
+  const a = audio(); if (!a || S.volume <= 0) return;
+  burst(a, a.currentTime, 0.08, vol * S.volume, 'bandpass', 2600);
+}
+
 // Cheerful rising arpeggio, used instead of speech for celebrations (synthesised speech sounded bad).
 export function cheer() {
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bloop(f, f * 1.02, 0.25, 0.22, i * 0.09));

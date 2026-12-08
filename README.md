@@ -17,7 +17,7 @@ Games so far (one bullet each; add yours as a new line at the end of the list, s
 - **Bug Stomp**: friendly bugs and wind-up robots march toward a picnic basket; touch or stomp them into confetti and collect stars.
 - **Colour and Shape Sorter**: gems, fruit and shapes drift across the Floor; push or kick each into the corner basket of its colour, and a wrong basket just bounces it back.
 - **Laser Sweep**: a slow bright beam sweeps the Floor; jump over it or step around it, and touching it only makes it wobble and boing.
-
+- **Magic Paint and Leaf Swirl**: glowing watercolour trails, swirling autumn leaves and crackling ice under hands and feet, switched with three big buttons.
 More games are to come.
 
 🎥 **See the original in action:** [watch the Instagram reel](https://www.instagram.com/reel/DfgbFkXxLg8/)
