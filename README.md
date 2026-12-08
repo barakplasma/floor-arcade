@@ -87,6 +87,7 @@ The camera must see whole bodies, so mount it high and angled rather than straig
 - A wide-angle external webcam mounted near the projector keeps all four Calibration corners and whole bodies in view.
 - If you move the camera or projector, recalibrate (C).
 - Settings and calibration save automatically.
+- Floor motion (Settings, off by default, experimental): moving blobs inside the Calibration area also count as touches, useful for crawling toddlers the body tracker misses. Not yet tried with real children.
 - Performance on a Chromebook has not been tested.
 
 ## Light floors

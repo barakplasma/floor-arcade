@@ -9,7 +9,7 @@ The projected play area, as children see it on the ground.
 _Avoid_: Screen, stage, canvas
 
 **Contact**:
-One place where a hand, a foot or the test mouse is on the **Floor**. A body part held above the **Floor** is not a **Contact**.
+One place where a hand, a foot, a moving blob (floor motion, opt-in) or the test mouse is on the **Floor**. A body part held above the **Floor** is not a **Contact**.
 _Avoid_: Pointer, hand, touch, cursor
 
 **Strike**:
