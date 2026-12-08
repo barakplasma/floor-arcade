@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { associate, bubbleGrid, coverFit, keyIndexAt, nextMelodyStep, noteFreq, padIndexAt, solveHomography } from './pure';
+import { associate, bubbleGrid, coverFit, keyIndexAt, launcherLayout, nextMelodyStep, noteFreq, padIndexAt, solveHomography } from './pure';
 
 const apply = (h: number[], [x, y]: number[]) => {
   const w = h[6] * x + h[7] * y + h[8];
@@ -127,5 +127,32 @@ describe('nextMelodyStep', () => {
     expect(nextMelodyStep(0, 0, m)).toBe(1);
     expect(nextMelodyStep(1, 3, m)).toBe(1);
     expect(nextMelodyStep(2, 4, m)).toBe(0);
+  });
+});
+
+describe('launcherLayout', () => {
+  type L = ReturnType<typeof launcherLayout>;
+  const inside = (l: L, W: number, H: number) => l.tiles.every(t => t.x >= 0 && t.y >= 0 && t.x + l.side <= W && t.y + l.side <= H);
+  const overlap = (l: L) =>
+    l.tiles.some((a, i) => l.tiles.some((b, j) => i < j && a.x < b.x + l.side && b.x < a.x + l.side && a.y < b.y + l.side && b.y < a.y + l.side));
+  it('puts one tile in the centre, capped at 0.35 * UNIT', () => {
+    const l = launcherLayout(1, 1280, 720);
+    expect(l.side).toBeCloseTo(0.35 * 720);
+    expect(l.tiles[0].x + l.side / 2).toBeCloseTo(640);
+  });
+  it('lays four tiles at 16:9 in one row', () => {
+    expect(new Set(launcherLayout(4, 1280, 720).tiles.map(t => t.y)).size).toBe(1);
+  });
+  it.each([[1280, 720], [390, 844]])('fits thirteen tiles with no overlap at %ix%i', (W, H) => {
+    const l = launcherLayout(13, W, H);
+    expect(l.side).toBeGreaterThan(0);
+    expect(inside(l, W, H)).toBe(true);
+    expect(overlap(l)).toBe(false);
+  });
+  it('centres a short last row', () => {
+    const W = 1280, l = launcherLayout(13, W, 720), lastY = l.tiles[12].y;
+    const row = l.tiles.filter(t => t.y === lastY), k = row.length;
+    expect(k).toBeLessThan(l.tiles.filter(t => t.y === l.tiles[0].y).length);
+    expect(row[0].x + (k * l.side + (k - 1) * l.gap) / 2).toBeCloseTo(W / 2);
   });
 });

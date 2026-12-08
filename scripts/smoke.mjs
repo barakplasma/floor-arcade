@@ -1,6 +1,7 @@
 // Browser check: serves dist/ with vite preview and drives it in headless Chromium.
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { readdirSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
@@ -61,115 +62,91 @@ try {
   const hold = async (x, y, ms) => {
     for (let t = 0; t < ms; t += 250) { await page.mouse.move(x + (t % 500 ? 4 : 0), y); await page.waitForTimeout(250); }
   };
-  // Launcher tiles: side 0.35 * UNIT, gap 0.08 * UNIT, centred in a row, so tile i is at W/2 + (i - (n-1)/2) * (side+gap).
-  const launch = async i => {
-    const U = 720, step = 0.43 * U, x = 640 + (i - 1.5) * step; // four tiles
-    await page.mouse.move(100, 100);
-    await page.mouse.move(x, 360, { steps: 10 });
-    await hold(x, 360, 2500);
-    for (let k = 0; k < 40 && (await active()) === null; k++) await hold(x, 360, 500); // with the tracker running, frames are slow and the Launcher counts in capped steps
-    await page.waitForTimeout(500); // fade completes
+  const sleep = ms => page.waitForTimeout(ms);
+  // Launcher tiles: read window.__tiles (centre-based CSS pixel rectangles) instead of re-deriving the layout.
+  const tiles = () => page.evaluate(() => window.__tiles);
+  const launch = async id => {
+    const t = (await tiles()).find(t => t.id === id);
+    if (!t) throw new Error('no Launcher tile for ' + id);
+    await page.mouse.move(640, 5);
+    await page.mouse.move(t.x, t.y, { steps: 10 });
+    await hold(t.x, t.y, 2500);
+    for (let k = 0; k < 40 && (await active()) !== id; k++) await hold(t.x, t.y, 500); // with the tracker running, frames are slow and the Launcher counts in capped steps
+    await sleep(500); // fade completes
   };
-  const launchAquarium = () => launch(0);
+  // Idempotent: the Photo Booth check and the camera block below both call it.
+  let cameraStarted = false;
+  const startCamera = async () => {
+    if (cameraStarted) return;
+    cameraStarted = true;
+    if (await page.evaluate(() => document.body.classList.contains('clean'))) await page.keyboard.press('h'); // the Start camera button is inside the panel
+    await page.click('#startBtn');
+    await page.waitForFunction(() => /^(Tracking hands|Camera or hand tracker failed)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    const text = await page.locator('#status').textContent();
+    if (!text.startsWith('Tracking hands')) fail('camera start: ' + text);
+  };
+  const toLauncher = async what => {
+    await page.evaluate(() => document.activeElement.blur()); // keys are ignored while a checkbox has focus
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.__activeGame == null, null, { timeout: 5000 }).catch(() => {}); // slow runners need more than a fixed sleep
+    if ((await active()) !== null) fail('Esc did not leave ' + what);
+  };
 
   if ((await active()) !== null) fail('page did not open on the Launcher');
   await page.keyboard.press('h'); // hide the settings panel, which covers the first tile and the Home tile
-  await launchAquarium();
-  if ((await active()) !== 'aquarium') fail('Dwell on the Aquarium tile did not start it, got ' + (await active()));
-
-  await page.mouse.move(400, 300, { steps: 10 });
-  await page.mouse.move(640, 360, { steps: 10 });
-  const before = await pixels();
-  await page.mouse.click(640, 360);
-  await page.waitForTimeout(300);
-  const after = await pixels();
-  if (before.every((v, i) => v === after[i])) fail('pixels near the centre did not change after the click');
+  const ids = (await tiles()).map(t => t.id);
+  if (!ids.length) fail('Launcher published no tiles');
+  const first = ids[0];
+  await launch(first);
+  if ((await active()) !== first) fail(`Dwell on the ${first} tile did not start it, got ` + (await active()));
 
   // Home tile: bottom-left, centre about (101, 619) at 1280x720. Arrive from outside, then Dwell 3 s.
   await page.mouse.move(400, 400, { steps: 5 });
   await page.mouse.move(101, 619, { steps: 10 });
   await hold(101, 619, 3500);
-  await page.waitForTimeout(500);
+  await sleep(500);
   if ((await active()) !== null) fail('Dwell on the Home tile did not return to the Launcher');
 
-  await launchAquarium();
-  if ((await active()) !== 'aquarium') fail('second launch failed');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(900);
-  if ((await active()) !== null) fail('Esc did not return to the Launcher');
-  // Bubble Pop-It: launch from the second tile, pop bubbles by clicking, check pixels change.
-  await launch(1);
-  if ((await active()) !== 'bubble-pop-it') fail('Dwell on the Bubble Pop-It tile did not start it, got ' + (await active()));
-  await page.mouse.move(640, 5, { steps: 5 }); await page.waitForTimeout(300);
-  for (const [x, y] of [[213, 90], [640, 270], [1067, 450], [427, 630]]) {
-    const near = () => page.evaluate(({ x, y }) => {
-      const c = document.getElementById('stage'), k = c.width / c.clientWidth;
-      return Array.from(c.getContext('2d').getImageData((x - 40) * k, (y - 40) * k, 80 * k, 80 * k).data);
-    }, { x, y });
-    await page.mouse.move(x, y - 250); await page.waitForTimeout(100);
-    const b = await near();
-    await page.mouse.click(x, y); await page.waitForTimeout(150);
-    const a = await near();
-    if (b.every((v, i) => v === a[i])) fail('Bubble Pop-It: pixels near (' + x + ',' + y + ') did not change after the click');
-  }
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(900);
-  if ((await active()) !== null) fail('Esc did not leave Bubble Pop-It');
+  await launch(first);
+  if ((await active()) !== first) fail('second launch failed');
+  await toLauncher(first);
 
-  // Floor Piano: launch from the third tile, click each key and a pad, then Follow the Glowing Key.
-  await launch(2);
-  if ((await active()) !== 'floor-piano') fail('Dwell on the Floor Piano tile did not start it, got ' + (await active()));
-  await page.mouse.move(640, 700, { steps: 5 }); await page.waitForTimeout(300);
-  const near = ({ x, y }) => page.evaluate(({ x, y }) => {
-    const c = document.getElementById('stage'), k = c.width / c.clientWidth;
-    return Array.from(c.getContext('2d').getImageData((x - 40) * k, (y - 40) * k, 80 * k, 80 * k).data);
-  }, { x, y });
-  const tap = async (x, y, label) => {
-    await page.mouse.move(x, 700); await page.waitForTimeout(100);
-    const b = await near({ x, y });
-    await page.mouse.click(x, y); await page.waitForTimeout(150);
-    const a = await near({ x, y });
-    if (b.every((v, i) => v === a[i])) fail('Floor Piano: pixels near ' + label + ' did not change after the click');
-  };
-  for (let i = 0; i < 8; i++) await tap(80 + i * 160, 200, 'key ' + i);
-  await tap(160, 600, 'pad 0'); // pads are on a row at 5/6 of the height
-  await page.evaluate(() => { const e = document.getElementById('pianoFollow'); e.checked = true; e.dispatchEvent(new Event('change')); });
-  await page.waitForTimeout(200);
-  const g0 = await page.evaluate(() => window.__pianoGlow);
-  if (g0 !== 0) fail('Floor Piano: first glowing key should be 0, got ' + g0);
-  await tap(80 + g0 * 160, 200, 'the glowing key');
-  // the melody starts C C G G: the second step is the same key again, then it moves on to key 4
-  await tap(80 + g0 * 160, 200, 'the glowing key again');
-  const g1 = await page.evaluate(() => window.__pianoGlow);
-  if (g1 !== 4) fail('Floor Piano: glowing key did not advance to key 4, got ' + g1);
-  await page.evaluate(() => { const e = document.getElementById('pianoFollow'); e.checked = false; e.dispatchEvent(new Event('change')); });
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(900);
-  if ((await active()) !== null) fail('Esc did not leave Floor Piano');
-  // Four Launcher tiles must fit and not overlap at 1280x720 and 390x844 (same formula as src/launcher.ts).
-  // Sample the stage: each tile's left edge is bright, each gap and both margins are dark.
+  // Launcher tiles must fit and not overlap each other, the Home tile or the gear, at 1280x720 and 390x844.
   for (const [W, H] of [[1280, 720], [390, 844]]) {
     await page.setViewportSize({ width: W, height: H });
-    await page.waitForTimeout(500);
-    const px = await page.evaluate(({ W, H }) => {
-      const c = document.getElementById('stage'), k = c.width / W, g = c.getContext('2d');
-      const U = Math.min(W, H), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * W - 3 * gap) / 4), x0 = (W - (4 * side + 3 * gap)) / 2;
-      const lum = x => { const d = g.getImageData(Math.round(x * k), Math.round(H / 2 * k), 1, 1).data; return d[0] + d[1] + d[2]; };
-      return { tiles: [0, 1, 2, 3].map(i => lum(x0 + i * (side + gap) + side * 0.03)), gaps: [-gap / 2, side + gap / 2, 2 * side + 1.5 * gap, 3 * side + 2.5 * gap, 4 * side + 3.5 * gap].map(o => lum(x0 + o)) };
-    }, { W, H });
-    if (px.tiles.some(v => v < 200) || px.gaps.some(v => v > 200)) fail(`Launcher tiles do not fit or overlap at ${W}x${H}: ${JSON.stringify(px)}`);
+    await sleep(500);
+    const { ts, gear } = await page.evaluate(() => {
+      const g = document.getElementById('gear').getBoundingClientRect();
+      return { ts: window.__tiles, gear: { l: g.left, t: g.top, r: g.right, b: g.bottom } };
+    });
+    const U = Math.min(W, H), home = { l: 0.03 * U, t: H - 0.25 * U, r: 0.25 * U, b: H - 0.03 * U };
+    const rects = ts.map(t => ({ id: t.id, l: t.x - t.w / 2, t: t.y - t.h / 2, r: t.x + t.w / 2, b: t.y + t.h / 2 }));
+    const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    for (const a of rects) {
+      if (a.l < 0 || a.t < 0 || a.r > W || a.b > H) fail(`Launcher tile ${a.id} is outside the ${W}x${H} view`);
+      if (hit(a, home)) fail(`Launcher tile ${a.id} overlaps the Home tile at ${W}x${H}`);
+      if (hit(a, gear)) fail(`Launcher tile ${a.id} overlaps the gear at ${W}x${H}`);
+      for (const b of rects) if (a.id < b.id && hit(a, b)) fail(`Launcher tiles ${a.id} and ${b.id} overlap at ${W}x${H}`);
+    }
   }
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.waitForTimeout(500);
+  await sleep(500);
 
-  // Camera, hand tracker and frame time, inside the running Aquarium.
-  await launchAquarium();
-  await page.keyboard.press('h'); // show the panel again; the Start camera button is inside it
-  await page.click('#startBtn');
-  const status = page.locator('#status');
-  await page.waitForFunction(() => /^(Tracking hands|Camera or hand tracker failed)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
-  const text = await status.textContent();
-  if (!text.startsWith('Tracking hands')) fail('camera start: ' + text);
+  // Per-Game checks: scripts/games/<id>.mjs, each in its own try. A Game with no file is only launched.
+  const files = readdirSync(new globalThis.URL('./games/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
+  const ctx = { page, launch, active, whole, pixels, hold, fail, sleep, startCamera };
+  for (const id of [...new Set([...ids, ...files])].sort()) {
+    try {
+      if (files.includes(id)) await (await import(`./games/${id}.mjs`)).default(ctx);
+      else { await launch(id); if ((await active()) !== id) fail(`Dwell on the ${id} tile did not start it, got ` + (await active())); }
+    } catch (e) {
+      fail(`scripts/games/${id}.mjs: ` + (e.stack || e));
+    }
+    try { await toLauncher(id); } catch (e) { fail(`returning from ${id}: ` + (e.stack || e)); }
+  }
+
+  // Camera, hand tracker and frame time (the Photo Booth check may have started the camera already).
+  await startCamera();
   await page.clock.fastForward(65000);
   await page.waitForTimeout(1500);
   // the guard in src/tracking.ts must be what stops the request (a route abort would also reject)
@@ -179,38 +156,6 @@ try {
   await page.waitForTimeout(1000);
   if ((await whole()) < 2) fail('canvas is a single flat colour in Test view');
   await page.uncheck('#testView');
-
-  // Photo Booth: the camera is running now. Hold the mouse on the button; the MediaRecorder runs in real time, so poll with real waits.
-  await page.evaluate(() => document.activeElement.blur()); // keys are ignored while a checkbox has focus
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(900);
-  await launch(3);
-  if ((await active()) !== 'photo-booth') fail('Dwell on the Photo Booth tile did not start it, got ' + (await active()));
-  const btn = await page.evaluate(() => {
-    const U = Math.min(innerWidth, innerHeight), r = 0.15 * U, fh = Math.min(0.7 * innerWidth * 9 / 16, innerHeight - 0.42 * U);
-    return { x: innerWidth / 2, y: (innerHeight - (fh + 0.03 * U + 2 * r)) / 2 + fh + 0.03 * U + r };
-  });
-  await page.mouse.move(btn.x, btn.y - 200);
-  await page.mouse.move(btn.x, btn.y, { steps: 5 });
-  await hold(btn.x, btn.y, 1500);
-  const seen = [];
-  let flat = false;
-  for (let i = 0; i < 1000; i++) { // 5 s counting and recording, then 2 loops of the Take; frames are slow here, so allow plenty
-    const b = await page.evaluate(() => window.__booth);
-    if (seen[seen.length - 1] !== b) seen.push(b);
-    if (b === 'playing' && !flat) { await page.waitForTimeout(500); flat = true; if ((await whole()) < 2) fail('Photo Booth: canvas is a single flat colour during playback'); }
-    if (seen.includes('playing') && b === 'idle') break;
-    await page.waitForTimeout(100);
-  }
-  // polling can miss a short phase on a slow runner: the Game records every change itself
-  const phases = await page.evaluate(() => window.__boothSeen);
-  console.log('photo booth states:', phases.join(' > '));
-  if (phases.join(',') !== 'idle,counting,recording,playing,idle') fail('Photo Booth did not run idle > counting > recording > playing > idle: ' + phases.join(' > '));
-  const takeSize = await page.evaluate(() => window.__takeSize);
-  console.log('take size:', takeSize, 'bytes');
-  if (!(takeSize > 1000)) fail('Photo Booth: Take is smaller than 1 kB: ' + takeSize);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(900);
 
   // Bright floor: filter on the stage, light grey preview, no filter in Test view
   const filt = () => page.evaluate(() => getComputedStyle(document.getElementById('stage')).filter);
@@ -282,16 +227,16 @@ try {
   if (!(await clean())) fail('gear tap did not hide the panel');
   await pp.tap('#gear');
   if (await clean()) fail('second gear tap did not show the panel');
-  // Aquarium is the first of four tiles (same sizing as src/launcher.ts): drive its centre with touch pointer events for 2.5 s.
-  await pp.evaluate(async () => {
-    const U = Math.min(innerWidth, innerHeight), gap = 0.08 * U, side = Math.min(0.35 * U, (0.94 * innerWidth - 3 * gap) / 4);
-    const c = document.getElementById('stage'), x = (innerWidth - (4 * side + 3 * gap)) / 2 + side / 2, y = innerHeight / 2;
+  // The first Launcher tile: drive its centre with touch pointer events for 2.5 s.
+  const t0 = (await pp.evaluate(() => window.__tiles))[0];
+  await pp.evaluate(async ({ x, y }) => {
+    const c = document.getElementById('stage');
     const fire = (type, dx) => c.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, isPrimary: true, bubbles: true, clientX: x + dx, clientY: y }));
     fire('pointerdown', 0);
     for (let t = 0; t < 2500; t += 250) { fire('pointermove', t % 500 ? 4 : 0); await new Promise(r => setTimeout(r, 250)); }
-  });
+  }, t0);
   await pp.waitForTimeout(500);
-  if ((await pp.evaluate(() => window.__activeGame)) !== 'aquarium') fail('phone: Dwell did not start the Aquarium');
+  if ((await pp.evaluate(() => window.__activeGame)) !== t0.id) fail('phone: Dwell did not start ' + t0.id);
   await pp.tap('#backBtn');
   await pp.waitForTimeout(900);
   if ((await pp.evaluate(() => window.__activeGame)) !== null) fail('phone: Back to Launcher did not return to the Launcher');

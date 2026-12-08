@@ -72,3 +72,20 @@ export function padIndexAt(x: number, y: number, pads: { x: number; y: number; h
 export function nextMelodyStep(step: number, played: number, melody: number[]): number {
   return played === melody[step] ? (step + 1) % melody.length : step;
 }
+
+// Launcher grid: n tiles centred in the W x H view, below the gear (top) and above the Home tile band (bottom).
+// Picks the column count with the largest tile side; a short last row is centred. Tiles are top-left corners.
+export function launcherLayout(n: number, W: number, H: number): { side: number; gap: number; tiles: { x: number; y: number }[] } {
+  const U = Math.min(W, H), gap = 0.06 * U, top = 58, bottom = 0.25 * U, areaH = H - top - bottom;
+  let cols = 1, side = -Infinity;
+  for (let c = 1; c <= n; c++) {
+    const r = Math.ceil(n / c), s = Math.min(0.35 * U, (W - (c + 1) * gap) / c, (areaH - (r + 1) * gap) / r);
+    if (s >= side) { side = s; cols = c; } // ties go to more columns: fewer rows
+  }
+  const rows = Math.ceil(n / cols), y0 = top + (areaH - (rows * side + (rows - 1) * gap)) / 2;
+  const tiles = Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), x0 = (W - (inRow * side + (inRow - 1) * gap)) / 2;
+    return { x: x0 + (i % cols) * (side + gap), y: y0 + row * (side + gap) };
+  });
+  return { side, gap, tiles };
+}
