@@ -68,3 +68,12 @@ export interface Game {
 ## Cannot be checked by an agent
 
 A real projector, a real camera angle, a real phone driving the projector, and real children. Those need a floor test by the owner after PR 1.
+
+## Adding a Game
+
+Add files only; nothing else needs editing (the registry in `src/games/index.ts` and the Launcher grid pick the Game up).
+
+- `src/games/<id>.ts`: exports a `Game` (see `src/game.ts`) whose `id` is `<id>`.
+- `src/assets/<id>.webp`: the Launcher tile picture.
+- `scripts/games/<id>.mjs`: `export default async function check(ctx)` with `ctx = { page, launch, active, whole, pixels, hold, fail, sleep, startCamera }`; call `launch(id)` first. Without this file the smoke test only launches the Game.
+- Optional: new terms in `GLOSSARY.md`, a line in `README.md`.

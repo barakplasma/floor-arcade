@@ -2,6 +2,7 @@ import { view } from './settings';
 import { drawContactGlow, type Contact } from './tracking';
 import { Dwell } from './dwell';
 import type { Game } from './game';
+import { launcherLayout } from './pure';
 
 const COLORS = ['#ff4fa3', '#22d3ee', '#ffd23f', '#7cff6b', '#b46bff', '#ff8a3d'];
 const dwells = new Map<Game, Dwell>();
@@ -28,11 +29,11 @@ export function frame(c: CanvasRenderingContext2D, dt: number, _t: number, conta
   c.fillStyle = glow; c.fillRect(0, 0, W, H);
   drawContactGlow(c, contacts);
 
-  const gap = 0.08 * UNIT, side = Math.min(0.35 * UNIT, (0.94 * W - (games.length - 1) * gap) / games.length); // shrink so the row fits a portrait Floor
-  const x0 = (W - (games.length * side + (games.length - 1) * gap)) / 2, y = (H - side) / 2;
+  const { side, tiles } = launcherLayout(games.length, W, H);
+  (window as any).__tiles = games.map((g, i) => ({ id: g.id, x: tiles[i].x + side / 2, y: tiles[i].y + side / 2, w: side, h: side }));
   let launch: Game | null = null;
   games.forEach((g, i) => {
-    const x = x0 + i * (side + gap), color = COLORS[i % COLORS.length];
+    const { x, y } = tiles[i], color = COLORS[i % COLORS.length];
     let d = dwells.get(g); if (!d) dwells.set(g, d = new Dwell(2));
     if (d.update(dt, inRect(contacts, x, y, side, side))) launch = g;
     c.fillStyle = color; c.beginPath(); c.roundRect(x, y, side, side, side * 0.18); c.fill();
