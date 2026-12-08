@@ -8,6 +8,7 @@ export const DEFAULTS = {
   playerCapacity: 2,
   clipSeconds: 10,
   pianoFollow: false,
+  aquariumTheme: 'koi',
   reportDsn: '', // Rustrak address (a Sentry DSN), set on the device only
 };
 export type Settings = typeof DEFAULTS;
@@ -42,6 +43,11 @@ for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pia
 {
   const el = $('playerCapacity') as HTMLSelectElement; el.value = String(S.playerCapacity);
   el.addEventListener('change', () => { S.playerCapacity = parseInt(el.value, 10); save(); });
+}
+
+{
+  const el = $('aquariumTheme') as HTMLSelectElement; el.value = S.aquariumTheme;
+  el.addEventListener('change', () => { S.aquariumTheme = el.value; save(); });
 }
 
 {
