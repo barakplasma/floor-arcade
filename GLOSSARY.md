@@ -44,6 +44,10 @@ _Avoid_: Setup, alignment
 The camera picture shown on the device's own screen with the **Game** and tracking markers drawn over it, for trying the arcade without a projector. **Calibration** is ignored while it is on.
 _Avoid_: AR mode, XR, preview, debug mode
 
+**Take**:
+A short video of the camera picture recorded by Photo Booth and played back on the **Floor** straight away. Kept in memory only.
+_Avoid_: Recording (for the **Game** itself), photo
+
 **Bright floor**:
 The *Floor brightness* boost and the *Preview on a light floor* setting, which make the picture show on a light tile floor.
 _Avoid_: Night mode
