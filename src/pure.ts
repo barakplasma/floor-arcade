@@ -56,3 +56,19 @@ const PENTA = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99,
 export function noteFreq(col: number, cols: number): number {
   return PENTA[cols < 2 ? 0 : Math.round(col * (PENTA.length - 1) / (cols - 1))];
 }
+
+// Piano key under (x, y) for n keys across W, in a band H tall from the top; -1 outside the band.
+export function keyIndexAt(x: number, y: number, W: number, bandH: number, n: number): number {
+  if (x < 0 || x >= W || y < 0 || y >= bandH) return -1;
+  return Math.floor(x / (W / n));
+}
+
+// Drum pad under (x, y); pads are a centre and half-size (a square test); -1 for none.
+export function padIndexAt(x: number, y: number, pads: { x: number; y: number; h: number }[]): number {
+  return pads.findIndex(p => Math.abs(x - p.x) <= p.h && Math.abs(y - p.y) <= p.h);
+}
+
+// Follow the Glowing Key: advance only when the key played is the one expected, wrap at the end.
+export function nextMelodyStep(step: number, played: number, melody: number[]): number {
+  return played === melody[step] ? (step + 1) % melody.length : step;
+}
