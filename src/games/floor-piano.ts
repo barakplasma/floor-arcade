@@ -74,12 +74,13 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
     if (flash < FLASH) l = Math.max(l, 1 - flash / FLASH);
     if (i === glow) l = Math.max(l, 0.35 + 0.35 * Math.sin(t * 3));
     c.save(); c.shadowColor = keyColor(i, 1, 0.9); c.shadowBlur = UNIT * (0.01 + 0.05 * l);
-    c.fillStyle = keyColor(i, l, 0.35 + 0.65 * l);
+    c.fillStyle = keyColor(i, l, 0.6 + 0.4 * l);
     c.beginPath(); c.roundRect(i * kw + gap, gap, kw - 2 * gap, bandH - 2 * gap, UNIT * 0.03); c.fill(); c.restore();
   }
   pads.forEach((p, i) => {
     c.save(); c.shadowColor = PAD_COLORS[i]; c.shadowBlur = UNIT * 0.03; c.fillStyle = PAD_COLORS[i]; c.globalAlpha = 0.85;
-    shape(c, i, p.x, p.y, p.h); c.fill(); c.restore();
+    shape(c, i, p.x, p.y, p.h); c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = UNIT * 0.01; c.stroke(); c.restore();
   });
 
   ripples = ripples.filter(r => (r.age += dt) < RIPPLE);

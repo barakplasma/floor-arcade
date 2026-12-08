@@ -2,7 +2,7 @@ export type Calib = { cam: [number, number][]; proj: [number, number][] };
 
 export const DEFAULTS = {
   fishCount: 9, fishSize: 1, reach: 0.45, speed: 1, slapThresh: 9,
-  bgGlow: 0.55, handGlow: true, showDots: false, volume: 0.5, mirror: true, testView: false, testHud: true,
+  bgGlow: 0.55, handGlow: true, showDots: false, volume: 0.5, mirror: true, testView: false, testHud: true, floorBrightness: 1.5, tilePreview: false,
   calib: null as Calib | null, // cam: 4 normalized camera points, proj: 4 normalized Floor points
   cameraId: '',
   playerCapacity: 2,
@@ -35,7 +35,7 @@ for (const key of ['fishCount', 'fishSize', 'reach', 'speed', 'slapThresh', 'bgG
   const el = $(key) as HTMLInputElement; el.value = String(S[key]);
   el.addEventListener('input', () => { S[key] = parseFloat(el.value); save(); });
 }
-for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pianoFollow'] as const) {
+for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pianoFollow', 'tilePreview'] as const) {
   const el = $(key) as HTMLInputElement; el.checked = S[key];
   el.addEventListener('change', () => { S[key] = el.checked; save(); });
 }
@@ -50,6 +50,17 @@ for (const key of ['handGlow', 'showDots', 'mirror', 'testView', 'testHud', 'pia
 }
 
 // The Test view off button shows only while Test view is on (it stays reachable when the panel is hidden)
-const syncTestView = () => document.body.classList.toggle('testview', S.testView);
+// Bright floor: the filter is off in Test view so the camera picture is not distorted; the preview class is ignored there by CSS
+const syncTestView = () => {
+  document.body.classList.toggle('testview', S.testView);
+  const b = S.floorBrightness;
+  stage.style.filter = S.testView ? '' : `brightness(${b}) saturate(${1 + (b - 1) * 0.8})`;
+};
+{
+  const el = $('floorBrightness') as HTMLSelectElement; el.value = String(S.floorBrightness);
+  el.addEventListener('change', () => { S.floorBrightness = parseFloat(el.value); save(); syncTestView(); });
+}
+const syncTile = () => document.body.classList.toggle('tilepreview', S.tilePreview);
+syncTile(); $('tilePreview').addEventListener('change', syncTile);
 syncTestView(); $('testView').addEventListener('change', syncTestView);
 $('tvOff').addEventListener('click', () => { S.testView = false; ($('testView') as HTMLInputElement).checked = false; save(); syncTestView(); });

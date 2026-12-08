@@ -48,6 +48,10 @@ _Avoid_: AR mode, XR, preview, debug mode
 A short video of the camera picture recorded by Photo Booth and played back on the **Floor** straight away. Kept in memory only.
 _Avoid_: Recording (for the **Game** itself), photo
 
+**Bright floor**:
+The *Floor brightness* boost and the *Preview on a light floor* setting, which make the picture show on a light tile floor.
+_Avoid_: Night mode
+
 **Clip**:
 A short opt-in video of the camera picture with the tracker markers drawn on it, sent to the owner's Rustrak.
 _Avoid_: Recording, replay

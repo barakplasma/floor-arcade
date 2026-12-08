@@ -348,13 +348,13 @@ const motes = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.rand
 function drawWater(c: CanvasRenderingContext2D, t: number) {
   const g = S.bgGlow;
   const grd = c.createRadialGradient(view.W * 0.5, view.H * 0.45, 0, view.W * 0.5, view.H * 0.5, Math.hypot(view.W, view.H) * 0.6);
-  grd.addColorStop(0, `rgb(${Math.round(8 + 22 * g)},${Math.round(40 + 60 * g)},${Math.round(52 + 70 * g)})`);
-  grd.addColorStop(1, `rgb(${Math.round(2 + 4 * g)},${Math.round(12 + 18 * g)},${Math.round(20 + 26 * g)})`);
+  grd.addColorStop(0, `rgb(${Math.round(30 + 30 * g)},${Math.round(140 + 50 * g)},${Math.round(165 + 40 * g)})`);
+  grd.addColorStop(1, `rgb(${Math.round(10 + 15 * g)},${Math.round(90 + 40 * g)},${Math.round(120 + 30 * g)})`);
   c.fillStyle = grd; c.fillRect(0, 0, view.W, view.H);
   if (g <= 0) return;
   if (caustFrame++ % 2 === 0) computeCaustics(t * 0.3 + 23);
   c.save();
-  c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.55 * g; c.imageSmoothingEnabled = true;
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.8 * g; c.imageSmoothingEnabled = true;
   c.drawImage(caustCv, 0, 0, view.W, view.H);
   c.restore();
 }

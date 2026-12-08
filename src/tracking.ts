@@ -74,6 +74,10 @@ export function drawContactGlow(c: CanvasRenderingContext2D, contacts: Contact[]
     const g = c.createRadialGradient(h.x, h.y, 0, h.x, h.y, r);
     g.addColorStop(0, 'rgba(255,240,200,0.35)'); g.addColorStop(1, 'rgba(255,240,200,0)');
     c.fillStyle = g; c.beginPath(); c.arc(h.x, h.y, r, 0, Math.PI * 2); c.fill();
+    // White disc and a saturated ring so a Contact still shows on a light floor
+    c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(h.x, h.y, r * 0.35, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = h.kind === 'hand' ? '#00e5ff' : h.kind === 'foot' ? '#ffe600' : '#ffffff'; c.lineWidth = 0.012 * view.UNIT;
+    c.beginPath(); c.arc(h.x, h.y, r * 0.35, 0, Math.PI * 2); c.stroke();
   }
 }
 
