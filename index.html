@@ -56,6 +56,8 @@
   body:not(.clean) #gear { opacity: .9; } /* the panel can overlap a narrow phone: keep the gear above it and easy to see */
   #tvOff { right: 66px; display: none; font-size: 15px; opacity: .8; }
   body.testview #tvOff { display: block; }
+  #recDot { position: fixed; top: 14px; left: 14px; width: 18px; height: 18px; border-radius: 50%; background: #e22; z-index: 3; }
+  #recDot[hidden] { display: none; }
   kbd { background: var(--control); border-radius: 4px; padding: 0 5px; font-size: 11px; }
 </style>
 </head>
@@ -125,9 +127,15 @@
       <button id="reportBtn" class="secondary">Send report now</button>
       <button id="noteBtn" class="secondary">Note what happened</button>
     </div>
+    <div class="row">
+      <select id="clipSeconds"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option></select>
+      <button id="clipBtn" class="secondary">Record a clip</button>
+    </div>
+    <div id="clipStatus" class="hint"></div>
     <p class="hint" style="margin-top:14px"><kbd>H</kbd> hide panel · <kbd>F</kbd> fullscreen · <kbd>C</kbd> calibrate · <kbd>Esc</kbd> cancel</p>
   </div>
 </div>
+<div id="recDot" hidden></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

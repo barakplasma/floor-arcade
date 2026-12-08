@@ -43,3 +43,7 @@ _Avoid_: Setup, alignment
 **Test view**:
 The camera picture shown on the device's own screen with the **Game** and tracking markers drawn over it, for trying the arcade without a projector. **Calibration** is ignored while it is on.
 _Avoid_: AR mode, XR, preview, debug mode
+
+**Clip**:
+A short opt-in video of the camera picture with the tracker markers drawn on it, sent to the owner's Rustrak.
+_Avoid_: Recording, replay

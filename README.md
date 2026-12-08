@@ -75,7 +75,9 @@ The camera must see whole bodies, so mount it high and angled rather than straig
 
 ## Reporting (optional)
 
-Off until a Rustrak address (a Sentry DSN) is pasted into the panel's Reporting field on that device. Then errors, timings, tracking numbers and notes you type are sent there. Camera and canvas pictures are never sent. No address is stored in the repo or the built site.
+Off until a Rustrak address (a Sentry DSN) is pasted into the panel's Reporting field on that device. Then errors, timings, tracking numbers and notes you type are sent there. Camera pictures are never sent, except in a Clip (below). No address is stored in the repo or the built site.
+
+**Clips.** The panel's "Record a clip" button sends a short video (5, 10 or 20 seconds) of the camera picture with the tracker markers drawn on it, to help debug tracking. It is sent only when an adult presses the button and confirms, only to the Rustrak address you set, and never automatically. Without that press nothing is recorded or sent. A 10 s clip from a still scene is well under 1 MB; the recording stops at 4 MB.
 
 For readable stack traces, set four repository secrets: `SENTRY_AUTH_TOKEN`, `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT`. Without them the build still works; source maps are simply not uploaded.
 
