@@ -35,6 +35,7 @@ try {
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await recordExternal(desktop);
   const page = await desktop.newPage();
+  if (process.env.SMOKE_CPU_THROTTLE) await (await desktop.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.SMOKE_CPU_THROTTLE }); // reproduce the slow CI runner locally
   await page.clock.install(); // the MediaPipe usage logger first sends after 60 s: fast-forward below instead of waiting
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -134,9 +135,9 @@ try {
   await sleep(500);
 
   // Per-Game checks: scripts/games/<id>.mjs, each in its own try. A Game with no file is only launched.
-  const files = readdirSync(new globalThis.URL('./games/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
+  const files = readdirSync(new globalThis.URL('./games/', import.meta.url)).filter(f => f.endsWith('.mjs') && (!process.env.SMOKE_ONLY || f.startsWith(process.env.SMOKE_ONLY))).map(f => f.slice(0, -4));
   const ctx = { page, launch, active, whole, pixels, hold, fail, sleep, startCamera };
-  if (PART !== 'core') for (const id of [...new Set([...ids, ...files])].sort()) {
+  if (PART !== 'core') for (const id of [...new Set([...ids, ...files])].sort().filter(id => !process.env.SMOKE_ONLY || id === process.env.SMOKE_ONLY)) {
     try {
       if (files.includes(id)) await (await import(`./games/${id}.mjs`)).default(ctx);
       else { await launch(id); if ((await active()) !== id) fail(`Dwell on the ${id} tile did not start it, got ` + (await active())); }

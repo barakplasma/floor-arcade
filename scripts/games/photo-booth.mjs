@@ -23,7 +23,8 @@ export default async function check({ page, launch, active, whole, pixels, hold,
   // polling can miss a short phase on a slow runner: the Game records every change itself
   const phases = await page.evaluate(() => window.__boothSeen);
   console.log('photo booth states:', phases.join(' > '));
-  if (phases.join(',') !== 'idle,counting,recording,playing,idle') fail('Photo Booth did not run idle > counting > recording > playing > idle: ' + phases.join(' > '));
+  // the mouse may still rest on the button, so a new 'counting' can follow the first full cycle: assert the prefix only
+  if (!phases.join(',').startsWith('idle,counting,recording,playing,idle')) fail('Photo Booth did not run idle > counting > recording > playing > idle: ' + phases.join(' > '));
   const takeSize = await page.evaluate(() => window.__takeSize);
   console.log('take size:', takeSize, 'bytes');
   if (!(takeSize > 1000)) fail('Photo Booth: Take is smaller than 1 kB: ' + takeSize);
