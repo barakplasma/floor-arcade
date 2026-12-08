@@ -11,6 +11,7 @@ function loadPlaywright() {
 const { chromium, devices } = loadPlaywright();
 
 const PORT = process.env.PORT || '4173'; // parallel worktrees need different ports
+const PART = process.env.SMOKE_PART || 'all'; // 'core' skips the per-Game checks, 'games' runs only them (CI runs the two in parallel)
 const URL = `http://localhost:${PORT}/`;
 const server = spawn('npx', ['vite', 'preview', '--port', PORT, '--strictPort'], { stdio: 'ignore' });
 let browser, failed = false;
@@ -135,7 +136,7 @@ try {
   // Per-Game checks: scripts/games/<id>.mjs, each in its own try. A Game with no file is only launched.
   const files = readdirSync(new globalThis.URL('./games/', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
   const ctx = { page, launch, active, whole, pixels, hold, fail, sleep, startCamera };
-  for (const id of [...new Set([...ids, ...files])].sort()) {
+  if (PART !== 'core') for (const id of [...new Set([...ids, ...files])].sort()) {
     try {
       if (files.includes(id)) await (await import(`./games/${id}.mjs`)).default(ctx);
       else { await launch(id); if ((await active()) !== id) fail(`Dwell on the ${id} tile did not start it, got ` + (await active())); }
@@ -143,6 +144,13 @@ try {
       fail(`scripts/games/${id}.mjs: ` + (e.stack || e));
     }
     try { await toLauncher(id); } catch (e) { fail(`returning from ${id}: ` + (e.stack || e)); }
+  }
+  if (PART === 'games') { // the rest of the script is the core part
+    console.log('external requests:', JSON.stringify(external));
+    if (external.length) fail('external requests: ' + external.join(', '));
+    await browser.close(); server.kill();
+    if (!failed) console.log('smoke: ok');
+    process.exit(failed ? 1 : 0);
   }
 
   // Camera, hand tracker and frame time (the Photo Booth check may have started the camera already).
