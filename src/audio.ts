@@ -58,8 +58,15 @@ function burst(a: AudioContext, t: number, dur: number, vol: number, type: Biqua
 export function drum(i: number, vol: number) {
   const a = audio(); if (!a || S.volume <= 0) return;
   const t = a.currentTime, v = vol * S.volume;
-  if (i === 0) bloop(150, 40, 0.3, vol);
+  // kick: phone speakers cannot play below ~150 Hz, so add a mid thump and a click on top of the low boom
+  if (i === 0) { bloop(150, 40, 0.3, vol); bloop(320, 90, 0.2, vol * 0.9); burst(a, t, 0.03, v * 0.8, 'lowpass', 1200); }
   else if (i === 1) { burst(a, t, 0.18, v, 'bandpass', 1800); bloop(200, 120, 0.1, vol * 0.6); }
   else if (i === 2) burst(a, t, 0.06, v * 0.7, 'highpass', 7000);
   else { burst(a, t, 0.04, v, 'bandpass', 1500); burst(a, t + 0.03, 0.12, v, 'bandpass', 1500); }
+}
+
+// Cheerful rising arpeggio, used instead of speech for celebrations (synthesised speech sounded bad).
+export function cheer() {
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bloop(f, f * 1.02, 0.25, 0.22, i * 0.09));
+  bloop(1046.5, 1046.5, 0.5, 0.2, 0.36);
 }

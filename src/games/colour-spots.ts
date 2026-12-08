@@ -2,7 +2,7 @@ import type { Game } from '../game';
 import type { Contact } from '../tracking';
 import { drawContactGlow } from '../tracking';
 import { view, S } from '../settings';
-import { bloop, say } from '../audio';
+import { bloop, say, cheer as hooray } from '../audio';
 import { SPOT_DEFS, placeSpots, pickPrompt, occupied, allOccupied, cueText, type Spot } from '../colour-spots-logic';
 import icon from '../assets/colour-spots.webp';
 
@@ -65,7 +65,7 @@ function frame(c: CanvasRenderingContext2D, dt: number, t: number, contacts: Con
       const hex = prompted.map(i => SPOT_DEFS[i].hex);
       for (const i of prompted) burst(spots[i].x, spots[i].y, 20, k => hex[k % hex.length], 0.6, 0.016);
       [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => bloop(f, f, 0.35, 0.3, k * 0.12));
-      say('Hooray!');
+      hooray();
     }
   } else {
     cheer += dt;
