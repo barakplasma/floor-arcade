@@ -3,8 +3,8 @@ import { $, S, save, setStatus, view, stage, preview, pctx, video } from './sett
 import { audio } from './audio';
 import { associate, coverFit } from './pure';
 import { floorDetections } from './floor-rule';
-import { log, tag, failure, timed, summary, cameraStarted } from './report';
-import { MOTION_H, MOTION_W, motionStep, polyMask, type MotionTrack } from './motion';
+import { tag, failure, timed, cameraStarted, metric, sendGauges } from './report';
+import { MOTION_H, MOTION_W, liveMask, motionStep, polyMask, screenChange, type MotionTrack } from './motion';
 import { camToScreen, calibrating, calClicks, CAL_COLORS } from './calibration';
 
 // MediaPipe's task runtime posts usage numbers to Google every minute; this arcade must make no outside requests.
@@ -29,6 +29,8 @@ export const stats = {
   footFrames: 0,                       // body model runs that yielded at least one foot Contact
   footEnergyMax: 0, footFastEvents: 0, // fastest ankle seen, and times it passed FOOT_FAST: tells a stomp that was too soft from one never seen
   strikes: { hand: 0, foot: 0 },
+  ankleVis: [0, 0, 0],                // bodies by best ankle visibility: < 0.2, 0.2-0.5 (dropped), >= 0.5 (a foot): says whether the threshold or the camera view is the problem
+  motionContacts: 0, motionIgnored: 0, motionCells: 0, // floor-motion tracks made, and camera cells skipped because the Game's own picture changed there
   detectMs: [] as number[],            // last 300 detectForVideo durations
   handDelegate: 'none', poseDelegate: 'none',
 };
@@ -117,7 +119,7 @@ function updateTracks(kind: 'hand' | 'foot', dets: Det[], now: number) {
     if (kind === 'hand') {
       if (best.energy > S.slapThresh && now > best.cooldown) {
         best.cooldown = now + 600;
-        best.strike = true; stats.strikes.hand++;
+        best.strike = true; stats.strikes.hand++; metric.count('strike', { kind: 'hand' });
       }
     } else {
       // footstep: was fast within the last 200 ms, now slow
@@ -125,7 +127,7 @@ function updateTracks(kind: 'hand' | 'foot', dets: Det[], now: number) {
       if (best.energy > FOOT_FAST) { if (now - best.fastAt > 400) stats.footFastEvents++; best.fastAt = now; }
       if (best.energy < FOOT_SLOW && now - best.fastAt < 200 && now > best.cooldown) {
         best.cooldown = now + 400; best.fastAt = -Infinity;
-        best.strike = true; stats.strikes.foot++;
+        best.strike = true; stats.strikes.foot++; metric.count('strike', { kind: 'foot' });
       }
     }
   });
@@ -155,6 +157,7 @@ function onHands(results: any, now: number) {
 function onPoses(results: any, now: number) {
   poses = results.landmarks || [];
   stats.poseFrames++; if (poses.length) stats.poseFramesFound++;
+  for (const body of poses) { const v = Math.max(body[27]?.visibility ?? 0, body[28]?.visibility ?? 0); stats.ankleVis[v < 0.2 ? 0 : v < 0.5 ? 1 : 2]++; }
   const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
   const feet: Det[] = floorDetections([], poses).filter(d => d.kind === 'foot').map(d => {
     // shin = knee to ankle of the same leg, in video pixels; the ankle is found again by its exact coordinates
@@ -197,7 +200,7 @@ async function loadLandmarker() {
     minHandDetectionConfidence: 0.35, minHandPresenceConfidence: 0.35, minTrackingConfidence: 0.35,
   });
   try { landmarker = await HandLandmarker.createFromOptions(files, opts('GPU')); stats.handDelegate = 'GPU'; }
-  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); stats.handDelegate = 'CPU'; log('hand model fell back to CPU'); }
+  catch { landmarker = await HandLandmarker.createFromOptions(files, opts('CPU')); stats.handDelegate = 'CPU'; metric.count('model.cpu_fallback', { model: 'hand' }); }
   tag('handDelegate', stats.handDelegate);
   const popts = (delegate: 'GPU' | 'CPU') => ({
     baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
@@ -205,7 +208,7 @@ async function loadLandmarker() {
   });
   // Feet are optional: if the body tracker cannot load, hands still work
   try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('GPU')); stats.poseDelegate = 'GPU'; }
-  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); stats.poseDelegate = 'CPU'; log('body model fell back to CPU'); } catch (e) { console.warn('Body tracker unavailable', e); log('body tracker unavailable'); } }
+  catch { try { poseLandmarker = await PoseLandmarker.createFromOptions(files, popts('CPU')); stats.poseDelegate = 'CPU'; metric.count('model.cpu_fallback', { model: 'body' }); } catch (e) { console.warn('Body tracker unavailable', e); metric.count('model.unavailable', { model: 'body' }); } }
   tag('poseDelegate', stats.poseDelegate);
 }
 $('playerCapacity').addEventListener('change', () => {
@@ -238,7 +241,7 @@ async function startCamera() {
     facing = stream.getVideoTracks()[0].getSettings().facingMode;
     tag('facing', facing ?? 'unknown');
     const { handDelegate, poseDelegate } = stats; // models stay loaded across a camera restart
-    Object.assign(stats, { startedAt: performance.now(), handFrames: 0, handFramesFound: 0, poseFrames: 0, poseFramesFound: 0, footFrames: 0, footEnergyMax: 0, footFastEvents: 0, detectMs: [], handDelegate, poseDelegate });
+    Object.assign(stats, { startedAt: performance.now(), handFrames: 0, handFramesFound: 0, poseFrames: 0, poseFramesFound: 0, footFrames: 0, footEnergyMax: 0, footFastEvents: 0, ankleVis: [0, 0, 0], motionContacts: 0, motionIgnored: 0, motionCells: 0, detectMs: [], handDelegate, poseDelegate });
     stats.strikes = { hand: 0, foot: 0 };
     cameraStarted();
     keepAwake();
@@ -254,7 +257,7 @@ async function startCamera() {
     setStatus('Camera or hand tracker failed: ' + ((err as Error).message || err), true);
   } finally { btn.disabled = false; }
 }
-setInterval(() => { if (stats.startedAt) log('tracking', summary()); }, 30000);
+setInterval(() => { if (stats.startedAt) sendGauges(); }, 30000);
 $('startBtn').addEventListener('click', startCamera);
 $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLSelectElement).value; save(); if (video.srcObject) startCamera(); });
 
@@ -262,23 +265,52 @@ $('cameraSel').addEventListener('change', e => { S.cameraId = (e.target as HTMLS
 const mCanvas = document.createElement('canvas'); mCanvas.width = MOTION_W; mCanvas.height = MOTION_H;
 const mctx = mCanvas.getContext('2d', { willReadFrequently: true })!;
 let mPrev: Uint8Array | null = null, mMask = new Uint8Array(MOTION_W * MOTION_H).fill(1), mMaskKey = '', mLast = 0;
+// The stage picture at the same small size, to skip camera cells where the Game itself just drew something new
+const sCanvas = document.createElement('canvas'); sCanvas.width = MOTION_W; sCanvas.height = MOTION_H;
+const sctx = sCanvas.getContext('2d', { willReadFrequently: true })!;
+let sPrev: Uint8Array | null = null, sChanged: Uint8Array[] = [], sMap: Int32Array | null = null;
+const grey = (c: CanvasRenderingContext2D) => {
+  const px = c.getImageData(0, 0, MOTION_W, MOTION_H).data, g = new Uint8Array(MOTION_W * MOTION_H);
+  for (let i = 0; i < g.length; i++) g[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8;
+  return g;
+};
+// camera cell -> stage cell through the Calibration, -1 when it lands off the Floor
+function stageMap() {
+  const m = new Int32Array(MOTION_W * MOTION_H);
+  for (let y = 0; y < MOTION_H; y++) for (let x = 0; x < MOTION_W; x++) {
+    const [sx, sy] = camToScreen((x + 0.5) / MOTION_W, (y + 0.5) / MOTION_H);
+    const X = Math.floor(sx / view.W * MOTION_W), Y = Math.floor(sy / view.H * MOTION_H);
+    m[y * MOTION_W + x] = X >= 0 && X < MOTION_W && Y >= 0 && Y < MOTION_H ? Y * MOTION_W + X : -1;
+  }
+  return m;
+}
 const mId = { v: 0 };
 function detectMotion(now: number) {
-  if (!S.floorMotion) { motionTracks = []; mPrev = null; return; }
+  if (!S.floorMotion) { motionTracks = []; mPrev = null; sPrev = null; sChanged = []; return; }
   if (now - mLast < 66 || video.readyState < 2) return;
   mLast = now;
-  const poly = S.testView ? [] : S.calib?.cam ?? [], key = JSON.stringify(poly);
-  if (key !== mMaskKey) { mMaskKey = key; mMask = polyMask(MOTION_W, MOTION_H, poly); }
+  const poly = S.testView ? [] : S.calib?.cam ?? [], key = JSON.stringify([poly, view.W, view.H]);
+  const projected = !S.testView && !!S.calib; // only then does the camera see the stage picture
+  if (key !== mMaskKey) { mMaskKey = key; mMask = polyMask(MOTION_W, MOTION_H, poly); sMap = projected ? stageMap() : null; }
   mctx.drawImage(video, 0, 0, MOTION_W, MOTION_H); // the downscale is also the blur
-  const px = mctx.getImageData(0, 0, MOTION_W, MOTION_H).data, cur = new Uint8Array(MOTION_W * MOTION_H);
-  for (let i = 0; i < cur.length; i++) cur[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8;
+  const cur = grey(mctx);
+  let mask: Uint8Array = mMask;
+  if (sMap) {
+    sctx.drawImage(stage, 0, 0, MOTION_W, MOTION_H);
+    const sCur = grey(sctx);
+    if (sPrev) sChanged = [screenChange(sPrev, sCur, MOTION_W, MOTION_H), ...sChanged].slice(0, 3); // ~200 ms: the camera sees the projector late
+    sPrev = sCur;
+    const live = liveMask(mMask, sMap, sChanged);
+    mask = live.mask; stats.motionIgnored += live.ignored; stats.motionCells += live.ignored + live.mask.reduce((a, b) => a + b, 0);
+  }
   if (mPrev) {
-    const { UNIT } = view;
-    motionTracks = motionStep(mPrev, cur, mMask, motionTracks, now, mId).map(t => {
+    const { UNIT } = view, before = mId.v;
+    motionTracks = motionStep(mPrev, cur, mask, motionTracks, now, mId).map(t => {
       const [x, y] = camToScreen(t.cx, t.cy), rn = Math.sqrt(t.area / Math.PI) / MOTION_W;
       const [ex, ey] = camToScreen(t.cx + rn, t.cy);
       return { ...t, x, y, r: Math.max(UNIT * 0.06, Math.hypot(ex - x, ey - y)) };
     });
+    if (mId.v > before) { stats.motionContacts += mId.v - before; metric.count('motion.contact', {}, mId.v - before); }
   }
   mPrev = cur;
 }

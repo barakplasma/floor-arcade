@@ -4,7 +4,7 @@ import { Dwell } from './dwell';
 import { frame as launcherFrame, ring, inRect } from './launcher';
 import { calibrating, startCalibration, endCalibration, drawCalibrationTargets } from './calibration';
 import { contactsNow, detect, drawPreview, drawTestView } from './tracking';
-import { log, tag } from './report';
+import { metric, tag } from './report';
 import type { Game } from './game';
 import { aquarium, spreadFish } from './games/aquarium';
 import { games } from './games';
@@ -34,7 +34,7 @@ function swap(to: Game | null) {
   active = to;
   if (to) { say(to.title); to.start(); homeDwell = new Dwell(3, true); }
   publish();
-  if (to) log('game launched', { id: to.id }); else log('back to launcher');
+  metric.count('game.launch', { game: to ? to.id : 'launcher' });
   tag('game', to ? to.id : 'launcher');
 }
 

@@ -85,3 +85,31 @@ export function motionStep(prev: Uint8Array, cur: Uint8Array, mask: Uint8Array, 
   if (fraction > GLOBAL_MOTION) return [];
   return trackBlobs(tracks, blobs(active, MOTION_W, MOTION_H), now, nextId);
 }
+
+// The camera watches the projected Floor, so the Game's own moving pictures (and the glow drawn under each Contact) look like motion.
+// screenChange: cells of the downscaled stage picture that changed, grown by one cell for calibration error and camera blur.
+export function screenChange(prev: Uint8Array, cur: Uint8Array, w: number, h: number, thresh = 24): Uint8Array {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (Math.abs(cur[y * w + x] - prev[y * w + x]) <= thresh) continue;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx, Y = y + dy;
+      if (X >= 0 && X < w && Y >= 0 && Y < h) out[Y * w + X] = 1;
+    }
+  }
+  return out;
+}
+
+// Drop camera cells whose Floor point (map: camera cell -> stage cell, -1 off the Floor) changed in any recent stage step.
+// Several steps, because the camera sees the projector's picture a little late.
+export function liveMask(mask: Uint8Array, map: Int32Array, changed: Uint8Array[]): { mask: Uint8Array; ignored: number } {
+  const out = new Uint8Array(mask.length);
+  let ignored = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const j = map[i];
+    if (j >= 0 && changed.some(c => c[j])) { ignored++; continue; }
+    out[i] = 1;
+  }
+  return { mask: out, ignored };
+}

@@ -27,6 +27,7 @@ No failure states, no game over, no lives, no text on the Floor (cues via `say()
 
 - Feet and stomp barely worked; hands worked better (adult hands more than children's). Body found only 25-40 % of frames, foot ~10 %, on a Chromebook with GPU models: a tracking problem, not lag. Crawling toddlers are not seen as bodies by the upright pose model; feet are small; the projector is often occluded by the children's bodies; projection was washed out on the light tile (partly fixed by Bright floor).
 - Floor motion (opt-in Setting `floorMotion`, default off, `src/motion.ts`): ~15 Hz frame difference of an 80x45 greyscale camera picture inside the Calibration area, up to 4 blobs become Contacts of kind `motion` (ids from 1000000, never `strike`); a frame where >40 % of the area changes is ignored. Unit-tested on synthetic frames only; NOT verified with a real camera or children (thresholds 24 grey levels, min blob 6 cells are guesses; it also reacts to shadows and the projector's own light).
+- 2026-12-18 data (brief 24): a webcam placed low near the floor saw legs but rarely heads, so body 28-49 %, feet 4-11 %. Floor motion fired on the Game's own projected animation until it learned to skip cells where the stage changed. Place the camera high enough to see children head to feet.
 - Therefore: feet/Strike are a bonus, never required. Prefer many large spread-out targets. Never depend on a Contact persisting between frames (track by `contact.id`, expire stale ids).
 - Ideas approved in principle, not built: numbers-only tracking trace + Lab mode (scripted trials with ground truth); try pose full model / lower ankle visibility / more frequent pose; brighter Launcher icons with light backgrounds.
 
@@ -49,7 +50,7 @@ No failure states, no game over, no lives, no text on the Floor (cues via `say()
 
 ## Reporting
 
-Optional, opt-in, to a self-hosted Sentry-compatible tracker (Rustrak) configured by a DSN in Settings (never committed). `@sentry/browser` is imported dynamically only when a DSN is set. Clips are opt-in MediaRecorder video (camera + tracker markers, vp9/vp8, <= 4 MB) attached to an event.
+Optional, opt-in, to a self-hosted Sentry-compatible tracker (Rustrak) (events, Session reports, clips, and metrics: counters, gauges every 30 s, distributions; prefer a metric over a log for anything numeric) configured by a DSN in Settings (never committed). `@sentry/browser` is imported dynamically only when a DSN is set. Clips are opt-in MediaRecorder video (camera + tracker markers, vp9/vp8, <= 4 MB) attached to an event.
 
 ## State of the work
 

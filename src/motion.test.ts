@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOTION_H as H, MOTION_ID_BASE, MOTION_W as W, blobs, diffMask, inPoly, motionStep, polyMask, trackBlobs } from './motion';
+import { MOTION_H as H, MOTION_ID_BASE, MOTION_W as W, blobs, diffMask, inPoly, liveMask, motionStep, polyMask, screenChange, trackBlobs } from './motion';
 
 const frame = (v = 100) => new Uint8Array(W * H).fill(v);
 const box = (f: Uint8Array, x0: number, y0: number, s: number, v: number) => { for (let y = y0; y < y0 + s; y++) for (let x = x0; x < x0 + s; x++) f[y * W + x] = v; return f; };
@@ -46,5 +46,27 @@ describe('motion', () => {
     expect(t.map(x => x.id).sort()).toEqual([MOTION_ID_BASE, MOTION_ID_BASE + 1]);
     t = trackBlobs(t, [], 500, id);
     expect(t).toHaveLength(0);
+  });
+});
+
+describe('projected picture is not motion', () => {
+  it('screenChange marks the changed cell and its neighbours only', () => {
+    const prev = new Uint8Array(W * H), cur = new Uint8Array(W * H); cur[10 * W + 10] = 200;
+    const c = screenChange(prev, cur, W, H);
+    expect(c[10 * W + 10] + c[9 * W + 9] + c[11 * W + 11]).toBe(3);
+    expect(c[10 * W + 12]).toBe(0);
+    expect(screenChange(prev, prev, W, H).some(v => v)).toBe(false);
+  });
+  it('liveMask drops camera cells whose Floor point changed, keeps the rest and off-Floor cells', () => {
+    const map = new Int32Array(W * H).map((_, i) => i); map[5] = -1;
+    const changed = new Uint8Array(W * H); changed[100] = 1;
+    const { mask, ignored } = liveMask(whole, map, [new Uint8Array(W * H), changed]);
+    expect(mask[100]).toBe(0); expect(mask[101]).toBe(1); expect(mask[5]).toBe(1); expect(ignored).toBe(1);
+  });
+  it('a game animation under the camera no longer makes a blob', () => {
+    const prev = frame(), cur = box(frame(), 20, 10, 8, 200);
+    const map = new Int32Array(W * H).map((_, i) => i);
+    const { mask } = liveMask(whole, map, [screenChange(prev, cur, W, H)]);
+    expect(blobs(diffMask(prev, cur, W, H, mask).active, W, H)).toHaveLength(0);
   });
 });

@@ -8,9 +8,14 @@ type Sdk = typeof import('@sentry/browser');
 let Sentry: Sdk | null = null;
 let cameraRan = false, sentThisStart = false, autoSent = 0;
 
-export const log = (message: string, attrs?: Record<string, unknown>) => Sentry?.logger.info(message, attrs);
 export const tag = (key: string, value: string) => Sentry?.setTag(key, value);
 export const failure = (err: unknown, where: string) => { Sentry?.captureException(err, { tags: { where } }); };
+// Metrics (counters, gauges) for the Rustrak Metrics page; flat string attributes only.
+export const metric = {
+  count: (name: string, attributes: Record<string, string> = {}, value = 1) => Sentry?.metrics.count(name, value, { attributes }),
+  gauge: (name: string, value: number, unit?: string) => Sentry?.metrics.gauge(name, value, { unit }),
+  distribution: (name: string, value: number, unit?: string) => Sentry?.metrics.distribution(name, value, { unit }),
+};
 export const timed = <T>(name: string, fn: () => T): T => Sentry ? Sentry.startSpan({ name, op: 'function' }, fn) : fn();
 
 const pct = (n: number, d: number) => d ? Math.round(100 * n / d) : null;
@@ -22,11 +27,23 @@ export function summary() {
     footFoundPct: pct(stats.footFrames, stats.poseFrames),
     handFoundPct: pct(stats.handFramesFound, stats.handFrames),
     detectMedianMs: quantile(0.5), detectP95Ms: quantile(0.95),
-    handStrikes: stats.strikes.hand, footStrikes: stats.strikes.foot, // flat: log attributes must be plain values
+    handStrikes: stats.strikes.hand, footStrikes: stats.strikes.foot, // flat: event context reads best as plain values
     footEnergyMax: +stats.footEnergyMax.toFixed(1), footFastEvents: stats.footFastEvents,
     bodyRunsPerSec: stats.startedAt ? +(stats.poseFrames / ((performance.now() - stats.startedAt) / 1000)).toFixed(1) : null,
     handModel: stats.handDelegate, bodyModel: stats.poseDelegate,
+    // bodies by best ankle visibility: low (< 0.2), dropped (0.2-0.5), counted as a foot (>= 0.5)
+    ankleVisLowPct: pct(stats.ankleVis[0], stats.ankleVis[0] + stats.ankleVis[1] + stats.ankleVis[2]),
+    ankleVisMidPct: pct(stats.ankleVis[1], stats.ankleVis[0] + stats.ankleVis[1] + stats.ankleVis[2]),
+    motionContacts: stats.motionContacts, motionIgnoredPct: pct(stats.motionIgnored, stats.motionCells),
   };
+}
+
+// Every 30 s while the camera runs: the session numbers as gauges, so the Metrics page shows them over time.
+export function sendGauges() {
+  const m = summary();
+  for (const k of ['bodyFoundPct', 'footFoundPct', 'handFoundPct', 'ankleVisLowPct', 'ankleVisMidPct', 'motionIgnoredPct'] as const) if (m[k] !== null) metric.gauge(k, m[k]!, 'percent');
+  if (m.detectMedianMs !== null) metric.gauge('detectMedianMs', m.detectMedianMs, 'millisecond');
+  if (m.bodyRunsPerSec !== null) metric.gauge('bodyRunsPerSec', m.bodyRunsPerSec);
 }
 
 // Same numbers as the session report, shown in the panel: works with no Rustrak address.
@@ -40,6 +57,9 @@ setInterval(() => {
     `Detect: median ${n(m.detectMedianMs === null ? null : Math.round(m.detectMedianMs), ' ms')}, 95th ${n(m.detectP95Ms === null ? null : Math.round(m.detectP95Ms), ' ms')}, body ${n(m.bodyRunsPerSec, '/s')}`,
     `Strikes: hand ${m.handStrikes}, foot ${m.footStrikes}`,
     `Fastest foot ${m.footEnergyMax} (a Strike needs ${FOOT_FAST}), fast foot moves ${m.footFastEvents}`,
+    `Ankles: unseen ${n(m.ankleVisLowPct, ' %')}, unsure ${n(m.ankleVisMidPct, ' %')}. Floor motion: ${m.motionContacts} touches, ${n(m.motionIgnoredPct, ' %')} skipped as the Game's own picture`,
+    // the body model finds people by head and shoulders: a low camera that sees only legs finds few feet
+    ...(m.minutes >= 1 && (m.footFoundPct ?? 0) < 20 ? ['Feet are hard to see: place the camera higher, so it sees the children from head to feet.'] : []),
   ].join('\n');
 }, 1000);
 
@@ -111,7 +131,7 @@ clipBtn.addEventListener('click', async () => {
     });
     const ok = await s.flush(5000);
     const mb = (data.length / 1e6).toFixed(1);
-    log('clip', { seconds, bytes: data.length });
+    metric.distribution('clip.seconds', seconds, 'second'); metric.distribution('clip.bytes', data.length, 'byte');
     clipStatus.textContent = !ok ? `Clip not confirmed by the server (${mb} MB)`
       : data.length > 2e6 ? `Clip sent (${mb} MB). Your Rustrak server may refuse an attachment this big.` : `Clip sent (${mb} MB)`;
   } catch (err) {
