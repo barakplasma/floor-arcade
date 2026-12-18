@@ -17,8 +17,10 @@ export default async function check({ page, launch, active, whole, hold, fail, s
   if (!(await page.evaluate(() => document.body.classList.contains('clean')))) await page.keyboard.press('h'); // the settings panel covers the Home tile
   const side = await page.evaluate(() => { const U = Math.min(innerWidth, innerHeight), s = 0.22 * U; return { x: U * 0.03 + s / 2, y: innerHeight - s - U * 0.03 + s / 2 }; });
   await page.mouse.move(side.x + 300, side.y - 300);
+  // Home arms only after 1 s of game time with the tile empty (20 frames at most 0.05 s each): wait for it, CI frames can take seconds
+  await page.waitForFunction(() => window.__homeDwell.armed, null, { timeout: 120000 }).catch(() => fail('Home tile never armed'));
   await page.mouse.move(side.x, side.y, { steps: 5 });
-  // Home needs 3 s of game time at most 0.05 s a frame (60 frames); CI with the camera on has run near 2 s a frame, so budget by wall time, not tries.
+  // Then 3 s of game time inside (60 frames): budget by wall time, not tries.
   for (const end = Date.now() + 240000; Date.now() < end && (await active()) !== null;) await hold(side.x, side.y, 500);
   if ((await active()) !== null) fail('Dwell on the Home tile did not leave Photo Booth');
   const gone = await page.evaluate(() => window.__photoBooth);
