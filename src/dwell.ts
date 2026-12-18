@@ -1,7 +1,7 @@
 // Pure logic, no DOM: tests run under Node.
 export class Dwell {
   progress = 0; // 0..1, for drawing the ring
-  private armed: boolean;
+  armed: boolean; // read by the smoke test through window.__homeDwell
   private away = 0; // seconds the target has been empty
   constructor(private seconds: number, private mustArrive = false) { this.armed = !mustArrive; }
 

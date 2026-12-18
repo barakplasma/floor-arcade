@@ -22,7 +22,7 @@ window.addEventListener('resize', resize); resize();
 
 let active: Game | null = null; // null = Launcher
 let homeDwell = new Dwell(3, true);
-const publish = () => { (window as any).__activeGame = active ? active.id : null; $('game-aquarium').hidden = active !== aquarium; };
+const publish = () => { (window as any).__activeGame = active ? active.id : null; (window as any).__homeDwell = homeDwell; $('game-aquarium').hidden = active !== aquarium; };
 publish();
 
 // Soft transition: fade to black, swap at the midpoint, fade back in.
